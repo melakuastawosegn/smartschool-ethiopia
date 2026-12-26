@@ -66,6 +66,8 @@
   --color-warning: #8a570a;
   --color-warning-strong: #b96c0b;
   --color-warning-bg: #fff4de;
+  --color-warning-soft: #fffaf0;
+  --color-warning-tint: #fde9bf;
   --color-warning-border: #f3d79e;
 
   --color-danger: #a52f2f;

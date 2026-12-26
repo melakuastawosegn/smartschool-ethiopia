@@ -1,144 +1,53 @@
 /**
- * Group 5 Role-Based Access Control (5 Actors matching Presentation Slides 7 & 24).
+ * Canonical 14 roles matching SSE-LARAVEL-v1.3 (`student` and `parent` split).
+ * Server-side permission resolution is authoritative; client checks only drive UI visibility.
  */
 export const ROLES = {
+  SUPER_ADMIN: 'super_admin',
+  SCHOOL_ADMIN: 'school_admin',
+  PRINCIPAL: 'principal',
+  REGISTRAR: 'registrar',
+  TEACHER: 'teacher',
   CASHIER: 'cashier',
   ACCOUNTANT: 'accountant',
   DIRECTOR: 'finance_director',
   AUDITOR: 'school_auditor',
-  PARENT: 'student_parent',
+  LIBRARIAN: 'librarian',
+  NURSE: 'nurse',
+  STUDENT: 'student',
+  PARENT: 'parent',
+  SUPPORT: 'support_staff',
 };
 
-export const ROLE_PROFILES = {
-  [ROLES.CASHIER]: {
-    label: 'Cashier',
-    userName: 'Tigist Alemu',
-    description: 'Balances, payment collection, receipts & daily drawer closing.',
-    permissions: [
-      'dashboard.view',
-      'invoices.view',
-      'payments.view',
-      'payments.collect',
-      'reconciliation.manage',
-    ],
-    nav: ['dashboard', 'invoices', 'payments', 'reconciliation'],
-  },
-  [ROLES.ACCOUNTANT]: {
-    label: 'Accountant / Bursar',
-    userName: 'Abebe Kebede',
-    description: 'Fees, invoices, scholarships, expenses, debts, reconciliation & reports.',
-    permissions: [
-      'dashboard.view',
-      'fees.manage',
-      'invoices.view',
-      'invoices.manage',
-      'payments.view',
-      'payments.collect',
-      'scholarships.view',
-      'scholarships.manage',
-      'expenses.view',
-      'expenses.submit',
-      'budgets.view',
-      'debts.manage',
-      'refunds.view',
-      'refunds.request',
-      'reconciliation.manage',
-      'reports.view',
-      'gateway.use',
-    ],
-    nav: [
-      'dashboard',
-      'fee-structures',
-      'invoices',
-      'payments',
-      'scholarships',
-      'expenses',
-      'budgets',
-      'debts',
-      'refunds',
-      'reconciliation',
-      'reports',
-      'gateway',
-    ],
-  },
-  [ROLES.DIRECTOR]: {
-    label: 'Finance Director / Principal',
-    userName: 'Selamawit Tadesse',
-    description: 'Approves budgets, scholarships, purchase orders, refunds & executive reports.',
-    permissions: [
-      'dashboard.view',
-      'fees.manage',
-      'invoices.view',
-      'invoices.void',
-      'payments.view',
-      'scholarships.view',
-      'scholarships.approve',
-      'expenses.view',
-      'expenses.submit',
-      'expenses.approve',
-      'budgets.view',
-      'budgets.manage',
-      'debts.manage',
-      'refunds.view',
-      'refunds.approve',
-      'reconciliation.review',
-      'reports.view',
-      'audit.view',
-      'gateway.use',
-    ],
-    nav: [
-      'dashboard',
-      'fee-structures',
-      'invoices',
-      'payments',
-      'scholarships',
-      'expenses',
-      'budgets',
-      'debts',
-      'refunds',
-      'reconciliation',
-      'reports',
-      'audit-log',
-      'gateway',
-    ],
-  },
-  [ROLES.AUDITOR]: {
-    label: 'School Auditor (Read-Only)',
-    userName: 'Dereje Worku',
-    description: 'Read-only access to invoices, receipts, expenses, budgets, reports & audit logs.',
-    permissions: [
-      'dashboard.view',
-      'invoices.view',
-      'payments.view',
-      'scholarships.view',
-      'expenses.view',
-      'budgets.view',
-      'refunds.view',
-      'reports.view',
-      'audit.view',
-    ],
-    nav: [
-      'dashboard',
-      'invoices',
-      'payments',
-      'scholarships',
-      'expenses',
-      'budgets',
-      'refunds',
-      'reports',
-      'audit-log',
-    ],
-  },
-  [ROLES.PARENT]: {
-    label: 'Student / Parent',
-    userName: 'Hailemariam Bekele (Parent of Biniam)',
-    description: 'Own linked student statement, receipts & online checkout only.',
-    permissions: ['statement.own', 'gateway.use'],
-    nav: ['portal-statement', 'gateway'],
-    linkedStudentId: 1042,
-  },
+export const ROLE_LABELS = {
+  [ROLES.SUPER_ADMIN]: 'Super Administrator',
+  [ROLES.SCHOOL_ADMIN]: 'School Administrator',
+  [ROLES.PRINCIPAL]: 'Principal',
+  [ROLES.REGISTRAR]: 'Registrar',
+  [ROLES.TEACHER]: 'Teacher',
+  [ROLES.CASHIER]: 'Cashier',
+  [ROLES.ACCOUNTANT]: 'Accountant / Bursar',
+  [ROLES.DIRECTOR]: 'Finance Director',
+  [ROLES.AUDITOR]: 'School Auditor (Read-Only)',
+  [ROLES.LIBRARIAN]: 'Librarian',
+  [ROLES.NURSE]: 'School Nurse',
+  [ROLES.STUDENT]: 'Student',
+  [ROLES.PARENT]: 'Parent / Guardian',
+  [ROLES.SUPPORT]: 'Support Staff',
 };
 
-export function can(role, permission) {
-  return ROLE_PROFILES[role]?.permissions.includes(permission) ?? false;
+export function hasPermission(user, required) {
+  if (!user || !Array.isArray(user.permissions)) return false;
+  if (!required) return true;
+  if (Array.isArray(required)) {
+    return required.some((perm) => user.permissions.includes(perm));
+  }
+  return user.permissions.includes(required);
+}
+
+export function can(userOrRole, permission) {
+  if (typeof userOrRole === 'object' && userOrRole !== null) {
+    return hasPermission(userOrRole, permission);
+  }
+  return false;
 }

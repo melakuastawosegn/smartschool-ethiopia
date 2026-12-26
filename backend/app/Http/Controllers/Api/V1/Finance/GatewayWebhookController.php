@@ -25,14 +25,14 @@ class GatewayWebhookController extends Controller
         }
 
         $data = $request->validate([
-            'invoice_id'     => 'required|integer|exists:invoices,id',
+            'invoice_id'     => 'required|integer|exists:fin_invoices,id',
             'amount_paid'    => 'required|numeric|min:0.01',
             'payment_method' => 'required|in:Telebirr,CBE Birr,Chapa',
             'reference_no'   => 'required|string|max:100',
         ]);
 
         $actor = (object) ['id' => null, 'name' => "{$data['payment_method']} Webhook", 'role' => 'gateway'];
-        $result = $this->payments->collect($data, $actor, $request->ip());
+        $result = $this->payments->collect($data, $actor, $request->ip(), $request->header('X-Request-Id'));
 
         return response()->json(['status' => 'processed', 'data' => $result], 200);
     }

@@ -7,7 +7,7 @@
 - **React Folder:** `frontend/src/modules/finance`
 - **Git Branch:** `group-5/finance`
 
-## 1. Teacher Modules
+## 1. Finance Modules
 ### Core MVP (9)
 1. Fee Structure Management
 2. Student Billing and Invoicing

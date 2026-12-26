@@ -7,7 +7,7 @@
 - **React Folder:** `frontend/src/modules/hr`
 - **Git Branch:** `group-4/hr`
 
-## 1. Teacher Modules
+## 1. Staff, HR & Payroll Modules
 ### Core MVP (8)
 1. Teacher and Staff Records
 2. Staff Attendance and Leave

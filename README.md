@@ -8,7 +8,7 @@
 - **Application / API Tier (`backend/`):** Laravel 11 / PHP 8.2+ REST API (`/api/v1/{group}` + isolated `routes/external/`)
 - **Data Tier (`MySQL 8.0`):** Relational InnoDB schema with `DECIMAL(12,2)` for all monetary columns
 
-See the full shared handbook: [`docs/SSE-LARAVEL-v1.3_Shared_Handbook.pdf`](./docs/SSE-LARAVEL-v1.3_Shared_Handbook.pdf)
+See the single authoritative shared handbook: [`docs/SSE-LARAVEL-v1.3_Shared_Handbook.pdf`](./docs/SSE-LARAVEL-v1.3_Shared_Handbook.pdf) *(earlier v1.2 removed as superseded).*
 
 ---
 

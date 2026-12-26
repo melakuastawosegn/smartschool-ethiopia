@@ -7,7 +7,7 @@
 - **React Folder:** `frontend/src/modules/students`
 - **Git Branch:** `group-2/students`
 
-## 1. Teacher Modules
+## 1. Student Lifecycle & Welfare Modules
 ### Core MVP (8)
 1. Student Admission and Registration
 2. Student Profile Management

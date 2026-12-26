@@ -78,7 +78,7 @@
 }
 
 .kpi--warm {
-  background: linear-gradient(135deg, #fffaf0 0%, var(--color-warning-bg) 100%);
+  background: linear-gradient(135deg, var(--color-warning-soft) 0%, var(--color-warning-bg) 100%);
   border-color: var(--color-warning-border);
 }
 
@@ -120,7 +120,7 @@
 }
 
 .kpi__icon--success { background: var(--color-success-bg); color: var(--color-success); }
-.kpi__icon--warning { background: #fde9bf; color: var(--color-warning-strong); }
+.kpi__icon--warning { background: var(--color-warning-tint); color: var(--color-warning-strong); }
 .kpi__icon--danger  { background: var(--color-danger-bg);  color: var(--color-danger); }
 .kpi__icon--accent  { background: var(--color-pale-mint);  color: var(--color-forest-green); }
 

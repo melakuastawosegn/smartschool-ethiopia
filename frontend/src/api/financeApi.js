@@ -1,37 +1,65 @@
 /**
- * API client wired to Laravel 11 REST API (/api/v1/finance/...).
- * Falls back gracefully to local interactive state when the backend isn't running.
+ * Typed API helpers wired directly to Laravel 11 REST endpoints.
+ * Backend database is the single source of truth (no client-side mock arrays).
  */
-const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api/v1/finance';
+import { apiFetch, checkApiHealth } from './client';
 
-export async function checkBackendHealth() {
-  try {
-    const controller = new AbortController();
-    const id = setTimeout(() => controller.abort(), 1800);
-    const res = await fetch(`${API_BASE}/external/dashboard-summary`, {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      signal: controller.signal,
-    });
-    clearTimeout(id);
-    // Any HTTP response (even 401/403 from Sanctum) proves Laravel is reachable.
-    return res.status < 500;
-  } catch {
-    return false;
-  }
-}
+export const checkBackendHealth = checkApiHealth;
 
-export async function apiRequest(path, options = {}, token = null) {
-  const headers = {
-    'Content-Type': 'application/json',
-    Accept: 'application/json',
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...(options.headers || {}),
-  };
-  const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(data.message || `API error (${res.status})`);
-  }
-  return data;
-}
+export const authApi = {
+  login: (email, password) =>
+    apiFetch('/platform/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password, device_name: 'SmartSchool Web SPA' }),
+    }),
+  me: () => apiFetch('/platform/auth/me'),
+  logout: () => apiFetch('/platform/auth/logout', { method: 'POST' }),
+  sessions: () => apiFetch('/platform/sessions'),
+  revokeSession: (id) => apiFetch(`/platform/sessions/${id}`, { method: 'DELETE' }),
+};
+
+export const platformApi = {
+  schoolProfile: () => apiFetch('/platform/school/profile'),
+  academicYears: () => apiFetch('/platform/academic-years'),
+  holidays: () => apiFetch('/platform/holidays'),
+  departments: () => apiFetch('/platform/departments'),
+};
+
+export const studentsApi = {
+  list: (params = '') => apiFetch(`/students/profiles${params}`),
+  show: (id) => apiFetch(`/students/profiles/${id}`),
+};
+
+export const financeApi = {
+  dashboard: () => apiFetch('/finance/dashboard'),
+  students: () => apiFetch('/finance/students'),
+  departments: () => apiFetch('/finance/departments'),
+  feeStructures: () => apiFetch('/finance/fee-structures'),
+  createFeeStructure: (body) =>
+    apiFetch('/finance/fee-structures', { method: 'POST', body: JSON.stringify(body) }),
+  invoices: () => apiFetch('/finance/invoices'),
+  batchGenerateInvoices: (body) =>
+    apiFetch('/finance/invoices/batch-generate', { method: 'POST', body: JSON.stringify(body) }),
+  payments: () => apiFetch('/finance/payments'),
+  collectPayment: (body) =>
+    apiFetch('/finance/payments', { method: 'POST', body: JSON.stringify(body) }),
+  scholarships: () => apiFetch('/finance/scholarships'),
+  budgets: () => apiFetch('/finance/budgets'),
+  expenses: () => apiFetch('/finance/expenses'),
+  createExpense: (body) =>
+    apiFetch('/finance/expenses', { method: 'POST', body: JSON.stringify(body) }),
+  approveExpense: (id) =>
+    apiFetch(`/finance/expenses/${id}/approve`, { method: 'POST' }),
+  adjustments: () => apiFetch('/finance/adjustments'),
+  createAdjustment: (body) =>
+    apiFetch('/finance/adjustments', { method: 'POST', body: JSON.stringify(body) }),
+  debts: () => apiFetch('/finance/debts'),
+  auditLogs: () => apiFetch('/finance/audit-logs'),
+  studentStatement: (studentId) => apiFetch(`/finance/external/students/${studentId}/statement`),
+};
+
+export const techApi = {
+  auditLogs: (params = '') => apiFetch(`/tech/audit-logs${params}`),
+  health: () => apiFetch('/tech/ops/health'),
+  ready: () => apiFetch('/tech/ops/ready'),
+};

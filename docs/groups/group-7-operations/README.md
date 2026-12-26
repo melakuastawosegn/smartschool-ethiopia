@@ -7,7 +7,7 @@
 - **React Folder:** `frontend/src/modules/operations`
 - **Git Branch:** `group-7/operations`
 
-## 1. Teacher Modules
+## 1. Library, Facilities, Inventory & Operations Modules
 ### Core MVP (8)
 1. Library Management
 2. Inventory and Asset Management

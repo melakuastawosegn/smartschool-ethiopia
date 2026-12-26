@@ -1,0 +1,95 @@
+name: SmartSchool Ethiopia CI
+
+on:
+  push:
+    branches: [main, develop, 'fix/**', 'group-*/**', 'feature/**']
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  backend:
+    name: Backend (Laravel 11 + MySQL 8.0)
+    runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: smartschool_ethiopia
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    env:
+      APP_ENV: testing
+      APP_KEY: base64:2fl+Ktvkfl+Fuz4Qp/A75G2RTiWVA/ZoKZvp6fiiM10=
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: smartschool_ethiopia
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      ALLOW_DEMO_ROLE_HEADER: "true"
+      SEED_DEMO_PASSWORD: ChangeMe123!
+
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring, pdo_mysql, pdo_sqlite, bcmath, openssl
+
+      - name: Validate composer.json
+        run: composer validate --strict
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Migrate fresh and seed on MySQL 8.0
+        run: php artisan migrate:fresh --seed --force
+
+      - name: Run PHPUnit test suite (including migration ownership & order guards)
+        run: php artisan test --no-coverage
+
+  frontend:
+    name: Frontend (React 18 + Vite)
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify zero hardcoded hex colors outside tokens.css
+        run: |
+          if grep -rnE '#[0-9a-fA-F]{3,8}\b' src --exclude='tokens.css'; then
+            echo "Hardcoded hex color found outside tokens.css!"
+            exit 1
+          fi
+
+      - name: Run Ethiopian calendar unit tests
+        run: npm run test:calendar
+
+      - name: Build production bundle
+        run: npm run build

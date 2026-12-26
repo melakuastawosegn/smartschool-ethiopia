@@ -23,3 +23,6 @@ backend/storage/logs/
 Thumbs.db
 .vscode/
 .idea/
+
+backend/.phpunit.result.cache
+

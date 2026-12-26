@@ -7,7 +7,7 @@
 - **React Folder:** `frontend/src/modules/portals`
 - **Git Branch:** `group-6/portals`
 
-## 1. Teacher Modules
+## 1. Portals, Communication & Learning Modules
 ### Core MVP (9)
 1. Parent Portal
 2. Student Portal

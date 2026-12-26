@@ -41,4 +41,24 @@ Run Laravel migrations strictly in this order so `php artisan migrate:fresh --se
 
 ## Clarified Overlaps
 1. **SMS:** **Group 6** owns notification triggers, message templates (`en`/`am`/`om`), and `ptl_notifications` logs. **Group 8** owns the SMS gateway provider (`POST /api/v1/tech/integrations/sms/send`, using `ConsoleSmsProvider` for local demo). Group 6 calls Group 8.
-2. **Audit Logs:** **Group 5** keeps local `fin_audit_logs` committed inside the same `DB::transaction()` as financial writes. **Group 8** maintains cross-system append-only `tch_audit_logs` via Laravel events and **never mutates Group 5's records**.
+2. **Audit Logs:** **Group 5** keeps local `fin_audit_logs` committed inside the same `DB::transaction()` as financial writes. **Group 8** maintains cross-system append-only `tch_audit_logs` (with automatic sensitive-field redaction) and **never mutates Group 5's records**.
+
+## Frozen Shared Reference Spines (Implemented in Repo)
+
+### Group 1 (`0001_01_01_000003_plt_create_platform_tables.php`)
+- `plt_schools`: `id` (`school_id`), `name`, `logo_url`, `motto`, `address`, `city`, `woreda`, `phone`, `email`, `tin_number`, `locale`, `timezone`, `currency` (`ETB`)
+- `plt_campuses`: `id`, `school_id` (FK), `name`, `address`, `is_main`
+- `plt_settings`: `id`, `school_id` (UQ FK), `academic_year`, `current_term`, `invoice_prefix`, `receipt_prefix`, `date_format`, `grading_defaults_json`
+- `plt_departments`: `id`, `school_id` (FK), `code`, `name` — **Ambiguity Note:** shared reference spine currently uses `plt_departments`; Group 4 README lists `hr_departments`. Final decision required before G4 migration lands (either G4 consumes `plt_departments` or syncs from it).
+- `plt_roles` (`id`, `school_id`, `key`, `name`, `description`, `is_system`), `plt_permissions` (`id`, `key`, `group_name`, `description`), `plt_role_permissions` (`role_id`, `permission_id`)
+- `plt_academic_years`: `id` (`academic_year_id`), `school_id` (FK), `name`, `ethiopian_year`, `start_date`, `end_date`, `promotion_start_date`, `promotion_end_date`, `status`, `is_active`
+- `plt_terms`: `id` (`term_id`), `school_id` (FK), `academic_year_id` (FK), `name`, `start_date`, `end_date`, `is_current`
+- `plt_holidays`: `id`, `school_id` (FK), `academic_year_id`, `holiday_date`, `title`, `calendar` (`ethiopian|gregorian`)
+- `plt_password_resets`: `id`, `email`, `token_hash`, `expires_at`, `used_at`, `created_at`
+- Laravel framework tables (`users` extended with `school_id`, `role`, `phone`, `locale`, `linked_student_id`, `failed_attempts`, `locked_until`, `mfa_enabled`, `mfa_method`, `status`; plus Sanctum `personal_access_tokens` with `ip_address`/`user_agent`).
+
+### Group 2 (`0002_01_01_000001_stu_create_student_tables.php`)
+- `stu_students`: `id` (`student_id`), `school_id` (FK), `user_id` (nullable FK), `admission_no` (UQ/school), `first_name`, `middle_name`, `last_name`, `full_name`, `sex`, `dob`, `grade_level`, `section`, `photo_url`, `status`, `enrollment_date`, `deleted_at`
+- `stu_guardians`: `id`, `school_id` (FK), `user_id` (nullable FK), `full_name`, `relation`, `phone`, `email`
+- `stu_guardian_student`: `guardian_id` (FK), `student_id` (FK), `is_primary_billing`
+- `stu_health_records` & `stu_discipline_incidents`: **RESTRICTED (`students:sensitive` only)** — never returned on generic student routes or sent to Finance.

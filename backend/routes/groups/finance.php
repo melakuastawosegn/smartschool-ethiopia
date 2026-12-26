@@ -8,13 +8,14 @@ use Illuminate\Support\Facades\Route;
 |--------------------------------------------------------------------------
 | Group 5 — Finance, Fees & Accounting Internal API (/api/v1/finance/...)
 |--------------------------------------------------------------------------
+| Protected by general RBAC permission middleware (plt_roles -> plt_permissions).
 */
 
 // Public signed webhook (HMAC SHA-256 verified)
 Route::post('/gateway/webhook', [GatewayWebhookController::class, 'handle']);
 
-// Read routes (school_auditor allowed strictly on GET)
-Route::middleware('finance.role:cashier,accountant,finance_director,school_auditor')->group(function () {
+// Read routes (school_auditor holds finance:read & finance:audit, never write permissions)
+Route::middleware('permission:finance:read')->group(function () {
     Route::get('/dashboard', [FinanceController::class, 'dashboard']);
     Route::get('/invoices', [FinanceController::class, 'invoices']);
     Route::get('/invoices/{id}', [FinanceController::class, 'showInvoice']);
@@ -24,29 +25,29 @@ Route::middleware('finance.role:cashier,accountant,finance_director,school_audit
     Route::get('/budgets', [FinanceController::class, 'budgets']);
     Route::get('/adjustments', [FinanceController::class, 'adjustments']);
     Route::get('/debts', [FinanceController::class, 'debts']);
+    Route::get('/fee-structures', [FinanceController::class, 'feeStructures']);
+    Route::get('/students', [FinanceController::class, 'studentsLookup']);
+    Route::get('/departments', [FinanceController::class, 'departmentsLookup']);
 });
 
-Route::get('/fee-structures', [FinanceController::class, 'feeStructures'])
-    ->middleware('finance.role:accountant,finance_director,school_auditor');
-
 Route::get('/audit-logs', [FinanceController::class, 'auditLogs'])
-    ->middleware('finance.role:finance_director,school_auditor');
+    ->middleware('permission:finance:audit,audit:read');
 
-// Write routes separated by role
+// Write routes separated by least-privilege permissions
 Route::post('/payments', [FinanceController::class, 'storePayment'])
-    ->middleware('finance.role:cashier,accountant');
+    ->middleware('permission:finance:collect');
 
 Route::post('/fee-structures', [FinanceController::class, 'storeFeeStructure'])
-    ->middleware('finance.role:accountant,finance_director');
+    ->middleware('permission:finance:invoice,finance:write');
 
 Route::post('/invoices/batch-generate', [FinanceController::class, 'batchGenerateInvoices'])
-    ->middleware('finance.role:accountant,finance_director');
+    ->middleware('permission:finance:invoice,finance:write');
 
 Route::post('/expenses', [FinanceController::class, 'storeExpense'])
-    ->middleware('finance.role:accountant,finance_director');
+    ->middleware('permission:finance:expense,finance:write');
 
 Route::post('/expenses/{id}/approve', [FinanceController::class, 'approveExpense'])
-    ->middleware('finance.role:finance_director');
+    ->middleware('permission:finance:approve');
 
 Route::post('/adjustments', [FinanceController::class, 'storeAdjustment'])
-    ->middleware('finance.role:accountant,finance_director');
+    ->middleware('permission:finance:refund,finance:write');

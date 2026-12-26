@@ -7,21 +7,16 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Isolated External APIs exposed by Group 5 when OTHER groups request data:
- * - G1: Dashboard KPI summary
- * - G2 / G3: Student finance clearance status (balance = 0 check)
- * - G4: Payroll expense posting confirmation
- * - G6: Student statement & receipt verification for Parent/Student Portals
- * - G7: Chargeable item / PO billing status
- * - G8: Aggregate summary reports
+ * Isolated External APIs exposed by Group 5 when OTHER groups request data.
+ * Never returns student health or discipline data.
  */
 class ExternalFinanceController extends Controller
 {
     public function dashboardSummary()
     {
-        $collected = (float) DB::table('payments')->sum('amount_paid');
-        $outstanding = (float) DB::table('invoices')->whereNotIn('status', ['paid', 'voided'])->sum('balance_due');
-        $overdueCount = DB::table('invoices')->where('status', 'overdue')->count();
+        $collected = (float) DB::table('fin_payments')->sum('amount_paid');
+        $outstanding = (float) DB::table('fin_invoices')->whereNotIn('status', ['paid', 'voided'])->sum('balance_due');
+        $overdueCount = DB::table('fin_invoices')->where('status', 'overdue')->count();
 
         return response()->json([
             'data' => [
@@ -35,17 +30,17 @@ class ExternalFinanceController extends Controller
 
     public function studentClearance(int $studentId)
     {
-        $student = DB::table('students')->where('id', $studentId)->first();
+        $student = DB::table('stu_students')->where('id', $studentId)->whereNull('deleted_at')->first();
         if (!$student) {
             return response()->json(['message' => 'Student not found.'], 404);
         }
 
-        $balance = (float) DB::table('invoices')
+        $balance = (float) DB::table('fin_invoices')
             ->where('student_id', $studentId)
             ->whereNotIn('status', ['voided'])
             ->sum('balance_due');
 
-        $overdueCount = DB::table('invoices')
+        $overdueCount = DB::table('fin_invoices')
             ->where('student_id', $studentId)
             ->where('status', 'overdue')
             ->count();
@@ -64,26 +59,31 @@ class ExternalFinanceController extends Controller
 
     public function studentStatement(Request $request, int $studentId)
     {
-        $actor = $request->attributes->get('finance_actor');
-        // Enforce parent/student can only view their own linked student
-        if (in_array($actor?->role ?? '', ['student', 'parent', 'student_parent'], true)) {
+        $actor = $request->attributes->get('auth_actor');
+        // Enforce split `student` / `parent` roles can only view their own linked student
+        if (in_array($actor?->role ?? '', ['student', 'parent'], true)) {
             $linkedId = $actor->linked_student_id ?? null;
-            if ($linkedId !== null && (int) $linkedId !== $studentId) {
+            if ($linkedId === null || (int) $linkedId !== $studentId) {
                 return response()->json(['message' => 'Forbidden: cannot view another student statement.'], 403);
             }
         }
 
-        $student = DB::table('students')->where('id', $studentId)->first();
+        $student = DB::table('stu_students')
+            ->where('id', $studentId)
+            ->whereNull('deleted_at')
+            ->select('id', 'full_name', 'admission_no', 'grade_level')
+            ->first();
+
         if (!$student) {
             return response()->json(['message' => 'Student not found.'], 404);
         }
 
-        $invoices = DB::table('invoices')->where('student_id', $studentId)->orderByDesc('id')->get();
-        $payments = DB::table('payments')
-            ->leftJoin('receipts', 'receipts.payment_id', '=', 'payments.id')
-            ->where('payments.student_id', $studentId)
-            ->select('payments.amount_paid', 'payments.payment_method', 'payments.payment_date', 'payments.reference_no', 'receipts.receipt_no')
-            ->orderByDesc('payments.id')
+        $invoices = DB::table('fin_invoices')->where('student_id', $studentId)->orderByDesc('id')->get();
+        $payments = DB::table('fin_payments')
+            ->leftJoin('fin_receipts', 'fin_receipts.payment_id', '=', 'fin_payments.id')
+            ->where('fin_payments.student_id', $studentId)
+            ->select('fin_payments.amount_paid', 'fin_payments.payment_method', 'fin_payments.payment_date', 'fin_payments.reference_no', 'fin_receipts.receipt_no')
+            ->orderByDesc('fin_payments.id')
             ->get();
 
         return response()->json([
@@ -102,12 +102,12 @@ class ExternalFinanceController extends Controller
 
     public function receipt(string $receiptNo)
     {
-        $receipt = DB::table('receipts')
-            ->join('payments', 'receipts.payment_id', '=', 'payments.id')
-            ->join('invoices', 'payments.invoice_id', '=', 'invoices.id')
-            ->join('students', 'payments.student_id', '=', 'students.id')
-            ->where('receipts.receipt_no', $receiptNo)
-            ->select('receipts.receipt_no', 'receipts.verification_hash', 'receipts.issued_at', 'payments.amount_paid', 'payments.payment_method', 'payments.reference_no', 'payments.payment_date', 'invoices.invoice_no', 'students.full_name as student_name')
+        $receipt = DB::table('fin_receipts')
+            ->join('fin_payments', 'fin_receipts.payment_id', '=', 'fin_payments.id')
+            ->join('fin_invoices', 'fin_payments.invoice_id', '=', 'fin_invoices.id')
+            ->join('stu_students', 'fin_payments.student_id', '=', 'stu_students.id')
+            ->where('fin_receipts.receipt_no', $receiptNo)
+            ->select('fin_receipts.receipt_no', 'fin_receipts.verification_hash', 'fin_receipts.issued_at', 'fin_payments.amount_paid', 'fin_payments.payment_method', 'fin_payments.reference_no', 'fin_payments.payment_date', 'fin_invoices.invoice_no', 'stu_students.full_name as student_name')
             ->first();
 
         if (!$receipt) {
@@ -119,7 +119,7 @@ class ExternalFinanceController extends Controller
 
     public function payrollExpenseStatus(string $runId)
     {
-        $expense = DB::table('expenses')->where('source', 'payroll')->where('source_ref_id', $runId)->first();
+        $expense = DB::table('fin_expenses')->where('source', 'payroll')->where('source_ref_id', $runId)->first();
         if (!$expense) {
             return response()->json(['data' => ['payroll_run_id' => $runId, 'posted' => false]], 200);
         }
@@ -138,8 +138,8 @@ class ExternalFinanceController extends Controller
 
     public function externalItemStatus(string $sourceRefId)
     {
-        $expense = DB::table('expenses')->where('source_ref_id', $sourceRefId)->first();
-        $invoice = DB::table('invoices')->where('source_ref_id', $sourceRefId)->first();
+        $expense = DB::table('fin_expenses')->where('source_ref_id', $sourceRefId)->first();
+        $invoice = DB::table('fin_invoices')->where('source_ref_id', $sourceRefId)->first();
 
         if ($expense) {
             return response()->json(['data' => ['source_ref_id' => $sourceRefId, 'kind' => 'expense', 'status' => $expense->status, 'voucher_no' => $expense->voucher_no]]);
@@ -153,9 +153,9 @@ class ExternalFinanceController extends Controller
 
     public function reportsSummary()
     {
-        $totalBilled = (float) DB::table('invoices')->where('status', '!=', 'voided')->sum('total_amount');
-        $totalCollected = (float) DB::table('payments')->sum('amount_paid');
-        $totalExpenses = (float) DB::table('expenses')->whereIn('status', ['approved', 'disbursed'])->sum('amount');
+        $totalBilled = (float) DB::table('fin_invoices')->where('status', '!=', 'voided')->sum('total_amount');
+        $totalCollected = (float) DB::table('fin_payments')->sum('amount_paid');
+        $totalExpenses = (float) DB::table('fin_expenses')->whereIn('status', ['approved', 'disbursed'])->sum('amount');
 
         return response()->json([
             'data' => [

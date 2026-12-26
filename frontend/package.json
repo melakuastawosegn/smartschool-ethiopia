@@ -1,17 +1,21 @@
 {
-  "name": "smis-finance-frontend",
+  "name": "smartschool-ethiopia-frontend",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.3.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:calendar": "node --test src/utils/ethiopianCalendar.test.js"
   },
   "dependencies": {
+    "i18next": "^27.2.17",
     "lucide-react": "^0.469.0",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "react-i18next": "^18.0.5",
+    "react-router-dom": "^7.18.8"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.4",

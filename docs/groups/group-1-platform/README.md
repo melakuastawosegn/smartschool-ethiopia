@@ -7,7 +7,7 @@
 - **React Folder:** `frontend/src/modules/platform`
 - **Git Branch:** `group-1/platform`
 
-## 1. Teacher Modules
+## 1. Core Platform Modules
 ### Core MVP (7)
 1. User Authentication and Access Control
 2. Dashboard and Analytics

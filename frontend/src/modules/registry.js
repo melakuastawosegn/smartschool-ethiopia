@@ -1,0 +1,132 @@
+import {
+  Shield,
+  Users,
+  BookOpen,
+  Briefcase,
+  Wallet,
+  MessageSquare,
+  Library,
+  Activity,
+  LayoutDashboard,
+  Layers,
+  FileText,
+  CreditCard,
+  Award,
+  Receipt,
+  PieChart,
+  AlertTriangle,
+  RotateCcw,
+  Calculator,
+  BarChart3,
+  ShieldCheck,
+  Globe,
+  Calendar,
+} from 'lucide-react';
+
+/**
+ * Unified 8-group module registry for SmartSchool Ethiopia SMIS.
+ * Navigation is driven by permission sets returned from Laravel Sanctum (/auth/me).
+ */
+export const MODULE_GROUPS = [
+  {
+    key: 'platform',
+    code: 'G1',
+    titleKey: 'nav.platform',
+    apiPrefix: '/api/v1/platform',
+    dbPrefix: 'plt_',
+    icon: Shield,
+    items: [
+      { path: '/platform/academic-years', labelKey: 'nav.academicYears', icon: Calendar, permission: ['school:read', 'year:manage'] },
+    ],
+  },
+  {
+    key: 'students',
+    code: 'G2',
+    titleKey: 'nav.students',
+    apiPrefix: '/api/v1/students',
+    dbPrefix: 'stu_',
+    icon: Users,
+    items: [
+      { path: '/students', labelKey: 'nav.students', icon: Users, permission: ['students:read', 'students:write'] },
+    ],
+  },
+  {
+    key: 'academics',
+    code: 'G3',
+    titleKey: 'nav.academics',
+    apiPrefix: '/api/v1/academics',
+    dbPrefix: 'acd_',
+    icon: BookOpen,
+    items: [
+      { path: '/academics', labelKey: 'nav.academics', icon: BookOpen, permission: ['attendance:mark', 'marks:enter', 'marks:publish', 'subjects:write'] },
+    ],
+  },
+  {
+    key: 'hr',
+    code: 'G4',
+    titleKey: 'nav.hr',
+    apiPrefix: '/api/v1/hr',
+    dbPrefix: 'hr_',
+    icon: Briefcase,
+    items: [
+      { path: '/hr', labelKey: 'nav.hr', icon: Briefcase, permission: ['hr:read', 'hr:write', 'hr:payroll'] },
+    ],
+  },
+  {
+    key: 'finance',
+    code: 'G5',
+    titleKey: 'nav.finance',
+    apiPrefix: '/api/v1/finance',
+    dbPrefix: 'fin_',
+    icon: Wallet,
+    items: [
+      { path: '/finance/dashboard', labelKey: 'nav.dashboard', icon: LayoutDashboard, permission: 'finance:read' },
+      { path: '/finance/statement', labelKey: 'nav.portalStatement', icon: BookOpen, permission: 'finance:statement:own' },
+      { path: '/finance/fee-structures', labelKey: 'nav.feeStructures', icon: Layers, permission: 'finance:read' },
+      { path: '/finance/invoices', labelKey: 'nav.invoices', icon: FileText, permission: 'finance:read' },
+      { path: '/finance/payments', labelKey: 'nav.payments', icon: CreditCard, permission: 'finance:read' },
+      { path: '/finance/scholarships', labelKey: 'nav.scholarships', icon: Award, permission: 'finance:read' },
+      { path: '/finance/debts', labelKey: 'nav.debts', icon: AlertTriangle, permission: 'finance:read' },
+      { path: '/finance/expenses', labelKey: 'nav.expenses', icon: Receipt, permission: 'finance:read' },
+      { path: '/finance/budgets', labelKey: 'nav.budgets', icon: PieChart, permission: 'finance:read' },
+      { path: '/finance/refunds', labelKey: 'nav.refunds', icon: RotateCcw, permission: 'finance:read' },
+      { path: '/finance/reconciliation', labelKey: 'nav.reconciliation', icon: Calculator, permission: 'finance:collect' },
+      { path: '/finance/reports', labelKey: 'nav.reports', icon: BarChart3, permission: 'finance:read' },
+      { path: '/finance/audit-log', labelKey: 'nav.auditLog', icon: ShieldCheck, permission: ['finance:audit', 'audit:read'] },
+      { path: '/finance/gateway', labelKey: 'nav.gateway', icon: Globe, permission: ['finance:collect', 'finance:statement:own'] },
+    ],
+  },
+  {
+    key: 'portals',
+    code: 'G6',
+    titleKey: 'nav.portals',
+    apiPrefix: '/api/v1/portals',
+    dbPrefix: 'ptl_',
+    icon: MessageSquare,
+    items: [
+      { path: '/portals', labelKey: 'nav.portals', icon: MessageSquare, permission: ['portal:parent', 'portal:student', 'portal:teacher', 'announce:write'] },
+    ],
+  },
+  {
+    key: 'operations',
+    code: 'G7',
+    titleKey: 'nav.operations',
+    apiPrefix: '/api/v1/operations',
+    dbPrefix: 'ops_',
+    icon: Library,
+    items: [
+      { path: '/operations', labelKey: 'nav.operations', icon: Library, permission: ['library:manage', 'assets:manage', 'rooms:manage', 'transport:manage'] },
+    ],
+  },
+  {
+    key: 'tech',
+    code: 'G8',
+    titleKey: 'nav.tech',
+    apiPrefix: '/api/v1/tech',
+    dbPrefix: 'tch_',
+    icon: Activity,
+    items: [
+      { path: '/tech/audit-logs', labelKey: 'nav.crossAudit', icon: ShieldCheck, permission: 'audit:read' },
+    ],
+  },
+];

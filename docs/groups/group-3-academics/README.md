@@ -7,7 +7,7 @@
 - **React Folder:** `frontend/src/modules/academics`
 - **Git Branch:** `group-3/academics`
 
-## 1. Teacher Modules
+## 1. Teaching, Curriculum & Assessment Modules
 ### Core MVP (11)
 1. Curriculum and Subject Management
 2. Teacher Assignment Management

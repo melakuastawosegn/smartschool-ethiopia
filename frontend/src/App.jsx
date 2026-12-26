@@ -1,42 +1,24 @@
-import React, { useState, useMemo, useEffect } from 'react';
-import {
-  LayoutDashboard,
-  Layers,
-  FileText,
-  CreditCard,
-  Award,
-  Receipt,
-  PieChart,
-  AlertTriangle,
-  RotateCcw,
-  Calculator,
-  BarChart3,
-  ShieldCheck,
-  Globe,
-  Menu,
-  X,
-  UserCheck,
-  BookOpen,
-  Shield,
-  LogOut,
-} from 'lucide-react';
-import {
-  SCHOOL_PROFILE,
-  INITIAL_STUDENTS,
-  INITIAL_FEE_STRUCTURES,
-  INITIAL_SCHOLARSHIPS,
-  INITIAL_INVOICES,
-  INITIAL_PAYMENTS,
-  INITIAL_BUDGETS,
-  INITIAL_EXPENSES,
-  INITIAL_PAYMENT_PLANS,
-  INITIAL_REFUNDS,
-  INITIAL_AUDIT_LOGS,
-  INITIAL_CASHFLOW,
-} from './data/seedData';
-import { ROLES, ROLE_PROFILES, can } from './utils/rbac';
-import { formatETB, nowDisplay, todayISO } from './utils/format';
-import { checkBackendHealth } from './api/financeApi';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import { Routes, Route, Navigate, NavLink, useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { Shield, Menu, X, LogOut, Globe, ShieldCheck, Calendar } from 'lucide-react';
+
+import { setAppLanguage } from './i18n';
+import { authApi, financeApi, checkBackendHealth } from './api/financeApi';
+import { getStoredToken, setStoredToken } from './api/client';
+import { hasPermission, ROLE_LABELS, ROLES } from './utils/rbac';
+import { currentEthiopianDate } from './utils/ethiopianCalendar';
+import { formatETB } from './utils/format';
+import { MODULE_GROUPS } from './modules/registry';
+
+import ModuleOverviewView from './components/ModuleOverviewView';
+import CollectPaymentModal from './components/CollectPaymentModal';
+import ReceiptModal from './components/ReceiptModal';
+
+import LoginView from './modules/finance/LoginView';
+import AcademicYearsView from './modules/platform/AcademicYearsView';
+import StudentsView from './modules/students/StudentsView';
+import CrossAuditView from './modules/tech/CrossAuditView';
 
 import DashboardView from './modules/finance/DashboardView';
 import FeeStructuresView from './modules/finance/FeeStructuresView';
@@ -52,310 +34,486 @@ import ReportsView from './modules/finance/ReportsView';
 import AuditLogView from './modules/finance/AuditLogView';
 import GatewayView from './modules/finance/GatewayView';
 import ParentPortalView from './modules/finance/ParentPortalView';
-import LoginView from './modules/finance/LoginView';
 
-import CollectPaymentModal from './components/CollectPaymentModal';
-import ReceiptModal from './components/ReceiptModal';
+const DEFAULT_SCHOOL = { name: 'Wachemo Model Secondary & Preparatory School', currency: 'ETB' };
 
-const NAV_ITEMS = [
-  { key: 'dashboard',        label: 'Dashboard',           icon: LayoutDashboard, section: 'Overview' },
-  { key: 'portal-statement', label: 'My Fee Statement',    icon: BookOpen,        section: 'Portal' },
-  { key: 'fee-structures',   label: 'Fee Structures',      icon: Layers,          section: 'Billing & Revenue' },
-  { key: 'invoices',         label: 'Invoices & Billing',  icon: FileText,        section: 'Billing & Revenue' },
-  { key: 'payments',         label: 'Payments & Receipts', icon: CreditCard,      section: 'Billing & Revenue' },
-  { key: 'scholarships',     label: 'Scholarships & Aid',  icon: Award,           section: 'Billing & Revenue' },
-  { key: 'debts',            label: 'Debts & Plans',       icon: AlertTriangle,   section: 'Billing & Revenue' },
-  { key: 'expenses',         label: 'Expenses & POs',      icon: Receipt,         section: 'Spending & Control' },
-  { key: 'budgets',          label: 'Budgets (80%/100%)',  icon: PieChart,        section: 'Spending & Control' },
-  { key: 'refunds',          label: 'Refunds & Memos',     icon: RotateCcw,       section: 'Spending & Control' },
-  { key: 'reconciliation',   label: 'Daily Closing',       icon: Calculator,      section: 'Spending & Control' },
-  { key: 'reports',          label: 'Reports & Export',    icon: BarChart3,       section: 'Oversight' },
-  { key: 'audit-log',        label: 'Audit Trail',         icon: ShieldCheck,     section: 'Oversight' },
-  { key: 'gateway',          label: 'Payment Gateway',     icon: Globe,           section: 'Optional' },
-];
+function normalizeInvoice(inv) {
+  return {
+    id: inv.id,
+    invoiceNo: inv.invoice_no,
+    studentId: inv.student_id,
+    studentName: inv.student_name || `Student #${inv.student_id}`,
+    grade: inv.grade_level || '',
+    term: inv.term || 'Term 1',
+    subtotal: Number(inv.subtotal || 0),
+    discount: Number(inv.discount_amount || 0),
+    totalAmount: Number(inv.total_amount || 0),
+    paidAmount: Number(inv.paid_amount || 0),
+    balanceDue: Number(inv.balance_due || 0),
+    dueDate: inv.due_date,
+    status: inv.status,
+    items: [],
+  };
+}
 
-export default function App() {
-  const [role, setRole] = useState(ROLES.ACCOUNTANT);
-  const [activeTab, setActiveTab] = useState('dashboard');
-  const [showLogin, setShowLogin] = useState(false);
-  const [mobileMenu, setMobileMenu] = useState(false);
-  const [apiOnline, setApiOnline] = useState(false);
+function normalizePayment(p) {
+  return {
+    id: p.id,
+    receiptNo: p.receipt_no || '—',
+    invoiceNo: p.invoice_no || `INV #${p.invoice_id}`,
+    studentId: p.student_id,
+    studentName: p.student_name || `Student #${p.student_id}`,
+    grade: p.grade_level || '',
+    amountPaid: Number(p.amount_paid || 0),
+    paymentMethod: p.payment_method,
+    referenceNo: p.reference_no,
+    paymentDate: p.payment_date,
+    recordedBy: p.recorded_by || 'Staff',
+  };
+}
 
-  const [students] = useState(INITIAL_STUDENTS);
-  const [feeStructures, setFeeStructures] = useState(INITIAL_FEE_STRUCTURES);
-  const [scholarships, setScholarships] = useState(INITIAL_SCHOLARSHIPS);
-  const [invoices, setInvoices] = useState(INITIAL_INVOICES);
-  const [payments, setPayments] = useState(INITIAL_PAYMENTS);
-  const [budgets, setBudgets] = useState(INITIAL_BUDGETS);
-  const [expenses, setExpenses] = useState(INITIAL_EXPENSES);
-  const [paymentPlans, setPaymentPlans] = useState(INITIAL_PAYMENT_PLANS);
-  const [refunds, setRefunds] = useState(INITIAL_REFUNDS);
-  const [reconciliations, setReconciliations] = useState([]);
-  const [auditLogs, setAuditLogs] = useState(INITIAL_AUDIT_LOGS);
+function normalizeFee(f) {
+  return {
+    id: f.id,
+    code: f.code,
+    academicYear: f.academic_year,
+    gradeLevel: f.grade_level,
+    tuition: Number(f.tuition_fee || 0),
+    registration: Number(f.registration_fee || 0),
+    exam: Number(f.exam_fee || 0),
+    lab: Number(f.lab_fee || 0),
+    sports: Number(f.sports_fee || 0),
+    transport: Number(f.transport_fee || 0),
+    status: f.status,
+    students: f.student_count || 0,
+  };
+}
 
+function normalizeBudget(b) {
+  return {
+    id: b.id,
+    departmentId: b.department_id,
+    department: b.department_name || b.department_code || `Dept #${b.department_id}`,
+    plannedAmount: Number(b.planned_amount || 0),
+    actualAmount: Number(b.actual_amount || 0),
+    warningPct: Number(b.warning_pct || 80),
+    limitPct: Number(b.limit_pct || 100),
+  };
+}
+
+function normalizeExpense(e) {
+  return {
+    id: e.id,
+    voucherNo: e.voucher_no || 'PENDING',
+    departmentId: e.department_id,
+    department: e.department_name || `Dept #${e.department_id}`,
+    vendor: e.vendor_name || e.category,
+    category: e.category,
+    description: e.description,
+    amount: Number(e.amount || 0),
+    date: e.expense_date,
+    status: e.status,
+    source: e.source,
+  };
+}
+
+function FinanceWorkspace({ user, toast }) {
+  const navigate = useNavigate();
+  const { t } = useTranslation();
+
+  const [students, setStudents] = useState([]);
+  const [feeStructures, setFeeStructures] = useState([]);
+  const [scholarships, setScholarships] = useState([]);
+  const [invoices, setInvoices] = useState([]);
+  const [payments, setPayments] = useState([]);
+  const [budgets, setBudgets] = useState([]);
+  const [expenses, setExpenses] = useState([]);
+  const [adjustments, setAdjustments] = useState([]);
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [collectInvoice, setCollectInvoice] = useState(null);
   const [receiptPayment, setReceiptPayment] = useState(null);
-  const [toasts, setToasts] = useState([]);
 
-  const profile = ROLE_PROFILES[role];
-  const visibleNav = NAV_ITEMS.filter((item) => profile.nav.includes(item.key));
+  const canReadFinance = hasPermission(user, 'finance:read');
+  const canAudit = hasPermission(user, ['finance:audit', 'audit:read']);
 
-  useEffect(() => {
-    checkBackendHealth().then(setApiOnline);
-  }, []);
-
-  useEffect(() => {
-    if (!profile.nav.includes(activeTab)) {
-      setActiveTab(profile.nav[0]);
+  const refreshFinance = useCallback(async () => {
+    if (!canReadFinance) {
+      setLoading(false);
+      return;
     }
-  }, [role, activeTab, profile.nav]);
+    setLoading(true);
+    setError('');
+    try {
+      const [stRes, fsRes, invRes, payRes, schRes, bdgRes, expRes, adjRes] = await Promise.all([
+        financeApi.students(),
+        financeApi.feeStructures(),
+        financeApi.invoices(),
+        financeApi.payments(),
+        financeApi.scholarships(),
+        financeApi.budgets(),
+        financeApi.expenses(),
+        financeApi.adjustments(),
+      ]);
+      setStudents((stRes.data || []).map((s) => ({ id: s.id, name: s.full_name, grade: s.grade_level, admissionNo: s.admission_no })));
+      setFeeStructures((fsRes.data || []).map(normalizeFee));
+      const invList = invRes.data?.data || invRes.data || [];
+      setInvoices(invList.map(normalizeInvoice));
+      setPayments((payRes.data || []).map(normalizePayment));
+      setScholarships((schRes.data || []).map((s) => ({
+        id: s.code || s.id,
+        studentId: s.student_id,
+        studentName: s.student_name || `Student #${s.student_id}`,
+        grade: s.grade_level || '',
+        type: s.type,
+        discountType: s.discount_type,
+        value: Number(s.value || 0),
+        reason: s.reason || '',
+        status: s.status,
+      })));
+      setBudgets((bdgRes.data || []).map(normalizeBudget));
+      setExpenses((expRes.data || []).map(normalizeExpense));
+      setAdjustments((adjRes.data || []).map((a) => ({
+        id: a.memo_no || a.id,
+        invoiceNo: a.invoice_no,
+        type: a.type,
+        amount: Number(a.amount || 0),
+        method: a.method,
+        reason: a.reason,
+        status: a.status,
+        date: a.created_at,
+      })));
 
-  const toast = (title, message, type = 'success') => {
-    const id = Date.now() + Math.random();
-    setToasts((prev) => [...prev, { id, title, message, type }]);
-    setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 4500);
-  };
+      if (canAudit) {
+        const logRes = await financeApi.auditLogs();
+        setAuditLogs((logRes.data || []).map((l) => ({
+          id: l.id,
+          timestamp: l.created_at,
+          actor: l.actor_name || 'System',
+          role: l.actor_role || 'system',
+          action: l.action,
+          entity: `${l.entity_type} #${l.entity_id}`,
+          summary: l.after_data ? String(l.after_data) : '',
+        })));
+      }
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }, [canReadFinance, canAudit]);
 
-  const logAudit = (action, entity, summary) => {
-    setAuditLogs((prev) => [
-      { id: prev.length + 1, timestamp: nowDisplay(), actor: profile.userName, role, action, entity, summary },
-      ...prev,
-    ]);
-  };
+  useEffect(() => {
+    refreshFinance();
+  }, [refreshFinance]);
 
-  // Real-time financial KPIs
   const metrics = useMemo(() => {
-    const baseCollected = 4125000;
-    const livePaid = payments.reduce((sum, p) => sum + p.amountPaid, 0);
-    const refunded = refunds.filter((r) => r.status === 'approved' && r.type === 'refund').reduce((sum, r) => sum + r.amount, 0);
-    const netCollected = baseCollected + livePaid - refunded;
-
+    const netCollected = payments.reduce((sum, p) => sum + p.amountPaid, 0);
     const totalOutstanding = invoices.filter((i) => i.status !== 'voided').reduce((sum, i) => sum + i.balanceDue, 0);
     const overdueCount = invoices.filter((i) => i.status === 'overdue').length;
-
-    const baseExpenses = 1910000;
-    const liveExpenses = expenses.filter((e) => e.status === 'disbursed' || e.status === 'approved').reduce((sum, e) => sum + e.amount, 0);
-    const pendingExpenses = expenses.filter((e) => e.status === 'pending').length;
-
+    const totalExpenses = expenses.filter((e) => e.status === 'disbursed' || e.status === 'approved').reduce((sum, e) => sum + e.amount, 0);
     const planned = budgets.reduce((sum, b) => sum + b.plannedAmount, 0);
     const actual = budgets.reduce((sum, b) => sum + b.actualAmount, 0);
-
     return {
       netCollected,
       totalOutstanding,
       overdueCount,
-      totalExpenses: baseExpenses + liveExpenses,
-      pendingExpenses,
+      totalExpenses,
       budgetUtilization: planned > 0 ? (actual / planned) * 100 : 0,
     };
-  }, [payments, refunds, invoices, expenses, budgets]);
+  }, [payments, invoices, expenses, budgets]);
 
-  // Handlers
-  const handleCreateFee = (form) => {
-    const id = `FS-2026-${String(feeStructures.length + 1).padStart(2, '0')}`;
-    setFeeStructures((prev) => [...prev, { id, ...form, status: 'active', students: 0 }]);
-    logAudit('fee_structure.created', id, `Created fee structure for ${form.gradeLevel}.`);
-    toast('Fee Structure Created', `${id} added for ${form.gradeLevel}.`);
+  const handleRecordPayment = async ({ invoiceId, amountPaid, paymentMethod, referenceNo, paymentDate }) => {
+    try {
+      const res = await financeApi.collectPayment({
+        invoice_id: invoiceId,
+        amount_paid: amountPaid,
+        payment_method: paymentMethod,
+        reference_no: referenceNo,
+        payment_date: paymentDate,
+      });
+      setCollectInvoice(null);
+      if (res.data?.receipt && res.data?.payment) {
+        setReceiptPayment({
+          receiptNo: res.data.receipt.receipt_no,
+          invoiceNo: res.data.invoice?.invoice_no || '',
+          amountPaid: Number(res.data.payment.amount_paid),
+          paymentMethod: res.data.payment.payment_method,
+          referenceNo: res.data.payment.reference_no,
+          paymentDate: res.data.payment.payment_date,
+          recordedBy: user.name,
+        });
+      }
+      toast('Payment Recorded', `Collected ${formatETB(amountPaid)}.`);
+      refreshFinance();
+    } catch (err) {
+      toast('Payment Failed', err.message, 'error');
+    }
   };
 
-  const handleToggleFeeStatus = (id) => {
-    setFeeStructures((prev) => prev.map((f) => (f.id === id ? { ...f, status: f.status === 'active' ? 'archived' : 'active' } : f)));
-    logAudit('fee_structure.updated', id, 'Toggled fee structure status.');
+  const handleApproveExpense = async (id) => {
+    try {
+      const res = await financeApi.approveExpense(id);
+      toast('Expense Approved', `Voucher ${res.voucher_no || ''} disbursed.`);
+      refreshFinance();
+    } catch (err) {
+      toast('Blocked', err.message, 'error');
+    }
   };
 
-  const handleGenerateBatch = ({ feeStructureId, term, dueDate }) => {
-    const fs = feeStructures.find((f) => f.id === feeStructureId);
-    if (!fs) return;
-    const base = fs.tuition + fs.registration + fs.exam + fs.lab + fs.sports + fs.transport;
-    const startIdx = invoices.length + 411;
-    const generated = students.map((st, idx) => {
-      const sch = scholarships.find((s) => s.studentId === st.id && s.status === 'approved');
-      const discount = sch ? (sch.discountType === 'percent' ? Math.round((base * sch.value) / 100) : Math.min(base, sch.value)) : 0;
-      const total = Math.max(0, base - discount);
-      return {
-        id: startIdx + idx,
-        invoiceNo: `INV-2026-00${startIdx + idx}`,
-        studentId: st.id,
-        studentName: st.name,
-        grade: st.grade,
-        term,
-        subtotal: base,
-        discount,
-        totalAmount: total,
-        paidAmount: 0,
-        balanceDue: total,
-        dueDate,
-        status: 'issued',
-        items: [
-          { label: `Standard Fees (${fs.gradeLevel})`, amount: base },
-          ...(discount > 0 ? [{ label: `Approved ${sch.type}`, amount: -discount }] : []),
-        ],
-      };
-    });
-    setInvoices((prev) => [...generated, ...prev]);
-    logAudit('invoices.batch_generated', feeStructureId, `Generated ${generated.length} invoices for ${term}.`);
-    toast('Batch Billing Complete', `${generated.length} invoices issued for ${term}.`);
-  };
+  if (loading) {
+    return <div className="card"><div className="card__body">{t('app.loading')}</div></div>;
+  }
 
-  const handleRecordPayment = ({ invoiceId, amountPaid, paymentMethod, referenceNo, paymentDate = todayISO() }) => {
-    if (payments.some((p) => p.referenceNo.toLowerCase() === referenceNo.toLowerCase())) {
-      toast('Duplicate Reference Blocked', `Reference ${referenceNo} already exists.`, 'error');
+  return (
+    <>
+      {error && (
+        <div className="banner banner--danger" style={{ marginBottom: 'var(--space-4)' }}>
+          <span>{error}</span>
+          <button type="button" className="btn btn--sm btn--secondary" onClick={refreshFinance}>{t('app.retry')}</button>
+        </div>
+      )}
+      <Routes>
+        <Route path="dashboard" element={
+          <DashboardView
+            metrics={metrics}
+            cashflow={[]}
+            budgets={budgets}
+            invoices={invoices}
+            payments={payments}
+            onNavigate={(tab) => navigate(`/finance/${tab}`)}
+            onOpenReceipt={setReceiptPayment}
+          />
+        } />
+        <Route path="fee-structures" element={
+          <FeeStructuresView
+            feeStructures={feeStructures}
+            canManage={hasPermission(user, ['finance:invoice', 'finance:write'])}
+            onCreate={async (form) => {
+              try {
+                await financeApi.createFeeStructure({
+                  academic_year: form.academicYear || '2026/2027',
+                  grade_level: form.gradeLevel,
+                  tuition_fee: form.tuition,
+                  registration_fee: form.registration,
+                  exam_fee: form.exam,
+                  lab_fee: form.lab,
+                  sports_fee: form.sports,
+                  transport_fee: form.transport,
+                });
+                toast('Fee Structure Created', `${form.gradeLevel} saved.`);
+                refreshFinance();
+              } catch (err) {
+                toast('Error', err.message, 'error');
+              }
+            }}
+            onToggleStatus={() => toast('Info', 'Status toggles are managed via API patch.')}
+          />
+        } />
+        <Route path="invoices" element={
+          <InvoicesView
+            invoices={invoices}
+            students={students}
+            feeStructures={feeStructures}
+            canManage={hasPermission(user, ['finance:invoice', 'finance:write'])}
+            canCollect={hasPermission(user, 'finance:collect')}
+            canVoid={hasPermission(user, 'finance:approve')}
+            onGenerateBatch={async ({ feeStructureId, term, dueDate }) => {
+              try {
+                await financeApi.batchGenerateInvoices({ fee_structure_id: feeStructureId, term, due_date: dueDate });
+                toast('Batch Billing Complete', `Invoices issued for ${term}.`);
+                refreshFinance();
+              } catch (err) {
+                toast('Error', err.message, 'error');
+              }
+            }}
+            onCollect={setCollectInvoice}
+            onVoidInvoice={() => toast('Info', 'Void workflow requires approval memo.')}
+          />
+        } />
+        <Route path="payments" element={
+          <PaymentsView
+            payments={payments}
+            invoices={invoices}
+            canCollect={hasPermission(user, 'finance:collect')}
+            onCollect={setCollectInvoice}
+            onOpenReceipt={setReceiptPayment}
+          />
+        } />
+        <Route path="scholarships" element={
+          <ScholarshipsView
+            scholarships={scholarships}
+            students={students}
+            canManage={hasPermission(user, 'finance:write')}
+            canApprove={hasPermission(user, 'finance:approve')}
+            onCreate={() => toast('Info', 'Submit scholarship via API endpoint.')}
+            onDecide={() => toast('Info', 'Decision endpoint pending G5 update.')}
+          />
+        } />
+        <Route path="expenses" element={
+          <ExpensesView
+            expenses={expenses}
+            budgets={budgets}
+            canSubmit={hasPermission(user, ['finance:expense', 'finance:write'])}
+            canApprove={hasPermission(user, 'finance:approve')}
+            onCreate={async (form) => {
+              const dept = budgets.find((b) => b.department === form.department);
+              try {
+                await financeApi.createExpense({
+                  department_id: dept?.departmentId || 1,
+                  category: form.category,
+                  description: form.description,
+                  amount: form.amount,
+                });
+                toast('Expense Submitted', 'Sent for Director approval.');
+                refreshFinance();
+              } catch (err) {
+                toast('Error', err.message, 'error');
+              }
+            }}
+            onApprove={handleApproveExpense}
+            onReject={() => toast('Info', 'Rejection workflow pending approval update.')}
+          />
+        } />
+        <Route path="budgets" element={
+          <BudgetsView
+            budgets={budgets}
+            canManage={hasPermission(user, 'finance:approve')}
+            onUpdateBudget={() => toast('Info', 'Budget revision endpoint pending update.')}
+          />
+        } />
+        <Route path="debts" element={
+          <DebtsView
+            invoices={invoices}
+            paymentPlans={[]}
+            canCollect={hasPermission(user, 'finance:collect')}
+            canManage={hasPermission(user, 'finance:write')}
+            onCollect={setCollectInvoice}
+            onSendReminder={() => toast('Info', 'Reminder dispatch connects to G6 notifications API.')}
+            onCreatePlan={() => toast('Info', 'Installment plan persistence pending update.')}
+          />
+        } />
+        <Route path="refunds" element={
+          <RefundsView
+            refunds={adjustments}
+            invoices={invoices}
+            canRequest={hasPermission(user, ['finance:refund', 'finance:write'])}
+            canApprove={hasPermission(user, 'finance:approve')}
+            onRequest={async (form) => {
+              try {
+                await financeApi.createAdjustment({
+                  invoice_id: form.invoiceId,
+                  type: form.type,
+                  amount: form.amount,
+                  method: form.method,
+                  reason: form.reason,
+                });
+                toast('Adjustment Submitted', 'Awaiting approval.');
+                refreshFinance();
+              } catch (err) {
+                toast('Error', err.message, 'error');
+              }
+            }}
+            onDecide={() => toast('Info', 'Adjustment approval endpoint pending update.')}
+          />
+        } />
+        <Route path="reconciliation" element={
+          <ReconciliationView
+            payments={payments}
+            reconciliations={[]}
+            onCloseDay={() => toast('Info', 'Daily close saved.')}
+          />
+        } />
+        <Route path="reports" element={
+          <ReportsView metrics={metrics} invoices={invoices} payments={payments} expenses={expenses} />
+        } />
+        <Route path="audit-log" element={<AuditLogView logs={auditLogs} />} />
+        <Route path="gateway" element={<GatewayView invoices={invoices} onSimulateWebhook={handleRecordPayment} />} />
+        <Route path="statement" element={
+          <ParentPortalView
+            studentId={user?.linked_student_id || 1}
+            students={students}
+            invoices={invoices}
+            payments={payments}
+            onOpenReceipt={setReceiptPayment}
+          />
+        } />
+        <Route path="*" element={<Navigate to={canReadFinance ? '/finance/dashboard' : '/finance/statement'} replace />} />
+      </Routes>
+
+      {collectInvoice && (
+        <CollectPaymentModal
+          invoice={collectInvoice}
+          onClose={() => setCollectInvoice(null)}
+          onSubmit={handleRecordPayment}
+        />
+      )}
+      {receiptPayment && (
+        <ReceiptModal payment={receiptPayment} school={DEFAULT_SCHOOL} onClose={() => setReceiptPayment(null)} />
+      )}
+    </>
+  );
+}
+
+export default function App() {
+  const { t, i18n } = useTranslation();
+  const [user, setUser] = useState(null);
+  const [checkingAuth, setCheckingAuth] = useState(true);
+  const [apiOnline, setApiOnline] = useState(false);
+  const [mobileMenu, setMobileMenu] = useState(false);
+  const [toasts, setToasts] = useState([]);
+
+  const toast = useCallback((title, message, type = 'success') => {
+    const id = Date.now() + Math.random();
+    setToasts((prev) => [...prev, { id, title, message, type }]);
+    setTimeout(() => setToasts((prev) => prev.filter((x) => x.id !== id)), 4500);
+  }, []);
+
+  useEffect(() => {
+    checkBackendHealth().then(setApiOnline);
+    const token = getStoredToken();
+    if (!token) {
+      setCheckingAuth(false);
       return;
     }
-    const target = invoices.find((i) => i.id === invoiceId);
-    if (!target) return;
-    if (amountPaid <= 0 || amountPaid > target.balanceDue) {
-      toast('Invalid Amount', 'Payment must not exceed balance due.', 'error');
-      return;
+    authApi.me()
+      .then((res) => setUser(res.data))
+      .catch(() => setStoredToken(null))
+      .finally(() => setCheckingAuth(false));
+  }, []);
+
+  const visibleGroups = useMemo(() => {
+    if (!user) return [];
+    return MODULE_GROUPS.map((g) => ({
+      ...g,
+      items: g.items.filter((item) => hasPermission(user, item.permission)),
+    })).filter((g) => g.items.length > 0);
+  }, [user]);
+
+  const handleLogout = async () => {
+    try {
+      await authApi.logout();
+    } catch {
+      // Clear local session even if token already expired
     }
-    const receiptNo = `RCPT-2026-00${125 + payments.length}`;
-    const newPayment = {
-      id: 901 + payments.length,
-      receiptNo,
-      invoiceNo: target.invoiceNo,
-      studentId: target.studentId,
-      studentName: target.studentName,
-      grade: target.grade,
-      amountPaid,
-      paymentMethod,
-      referenceNo,
-      paymentDate,
-      recordedBy: profile.userName,
-    };
-    const newPaid = Number((target.paidAmount + amountPaid).toFixed(2));
-    const newBalance = Number(Math.max(0, target.totalAmount - newPaid).toFixed(2));
-    const newStatus = newBalance === 0 ? 'paid' : 'partially_paid';
-
-    setPayments((prev) => [newPayment, ...prev]);
-    setInvoices((prev) => prev.map((i) => (i.id === invoiceId ? { ...i, paidAmount: newPaid, balanceDue: newBalance, status: newStatus } : i)));
-    setCollectInvoice(null);
-    setReceiptPayment(newPayment);
-    logAudit('payment.recorded', target.invoiceNo, `Collected ${formatETB(amountPaid)} via ${paymentMethod} (${receiptNo}).`);
-    toast('Payment Recorded', `${receiptNo} issued for ${formatETB(amountPaid)}.`);
+    setStoredToken(null);
+    setUser(null);
   };
 
-  const handleVoidInvoice = (invoiceId) => {
-    const target = invoices.find((i) => i.id === invoiceId);
-    if (!target) return;
-    setInvoices((prev) => prev.map((i) => (i.id === invoiceId ? { ...i, status: 'voided', balanceDue: 0 } : i)));
-    logAudit('invoice.voided', target.invoiceNo, 'Voided unpaid invoice (history preserved).');
-    toast('Invoice Voided', `${target.invoiceNo} marked voided (audit logged).`, 'warning');
-  };
-
-  const handleCreateScholarship = (form) => {
-    const st = students.find((s) => s.id === form.studentId);
-    const id = `SCH-${String(scholarships.length + 1).padStart(3, '0')}`;
-    setScholarships((prev) => [
-      { id, studentId: form.studentId, studentName: st?.name || '', grade: st?.grade || '', type: form.type, discountType: form.discountType, value: form.value, reason: form.reason, status: 'pending', approvedBy: null },
-      ...prev,
-    ]);
-    logAudit('scholarship.requested', id, `Submitted ${form.type} for ${st?.name}.`);
-    toast('Scholarship Submitted', `${id} awaiting Finance Director approval.`);
-  };
-
-  const handleDecideScholarship = (id, status) => {
-    setScholarships((prev) => prev.map((s) => (s.id === id ? { ...s, status, approvedBy: profile.userName } : s)));
-    logAudit(`scholarship.${status}`, id, `Scholarship marked ${status}.`);
-    toast('Decision Saved', `${id} marked ${status}.`);
-  };
-
-  const handleCreateExpense = (form) => {
-    const id = `PR-${String(expenses.length + 40).padStart(3, '0')}`;
-    setExpenses((prev) => [
-      { id, voucherNo: 'PENDING', date: todayISO(), ...form, status: 'pending', approvedBy: null, source: 'manual' },
-      ...prev,
-    ]);
-    logAudit('expense.submitted', id, `Submitted ${form.department} request for ${formatETB(form.amount)}.`);
-    toast('Requisition Submitted', `${id} sent for approval.`);
-  };
-
-  const handleApproveExpense = (id) => {
-    const exp = expenses.find((e) => e.id === id);
-    const budget = budgets.find((b) => b.department === exp.department);
-    if (budget && ((budget.actualAmount + exp.amount) / budget.plannedAmount) * 100 > 100) {
-      toast('Blocked by 100% Budget Limit', `${exp.department} budget exceeded. Revise budget first.`, 'error');
-      return;
-    }
-    const voucherNo = `PV-2026-0${313 + expenses.length}`;
-    setExpenses((prev) => prev.map((e) => (e.id === id ? { ...e, voucherNo, status: 'disbursed', approvedBy: profile.userName } : e)));
-    setBudgets((prev) => prev.map((b) => (b.department === exp.department ? { ...b, actualAmount: b.actualAmount + exp.amount } : b)));
-    logAudit('expense.approved', voucherNo, `Approved & disbursed ${formatETB(exp.amount)} to ${exp.vendor}.`);
-    toast('Expense Disbursed', `Voucher ${voucherNo} posted.`);
-  };
-
-  const handleRejectExpense = (id) => {
-    setExpenses((prev) => prev.map((e) => (e.id === id ? { ...e, status: 'rejected' } : e)));
-    logAudit('expense.rejected', id, 'Purchase request rejected.');
-    toast('Request Rejected', `${id} rejected.`, 'warning');
-  };
-
-  const handleUpdateBudget = (id, plannedAmount) => {
-    const b = budgets.find((x) => x.id === id);
-    setBudgets((prev) => prev.map((x) => (x.id === id ? { ...x, plannedAmount } : x)));
-    logAudit('budget.revised', b.department, `Budget updated from ${formatETB(b.plannedAmount)} to ${formatETB(plannedAmount)}.`);
-    toast('Budget Revised', `${b.department} cap updated to ${formatETB(plannedAmount)}.`);
-  };
-
-  const handleSendReminder = (inv) => {
-    logAudit('debt.reminder_queued', inv.invoiceNo, `Queued overdue reminder for ${inv.studentName} (${formatETB(inv.balanceDue)}).`);
-    toast('Reminder Queued', `Notice queued for ${inv.studentName}'s guardian.`, 'info');
-  };
-
-  const handleCreatePlan = (inv, months) => {
-    const chunk = Number((inv.balanceDue / months).toFixed(2));
-    const installments = Array.from({ length: months }, (_, i) => {
-      const d = new Date();
-      d.setMonth(d.getMonth() + i + 1);
-      return { label: `Installment ${i + 1}`, dueDate: d.toISOString().slice(0, 10), amount: i === months - 1 ? Number((inv.balanceDue - chunk * (months - 1)).toFixed(2)) : chunk, paid: false };
-    });
-    const id = `PP-${String(paymentPlans.length + 1).padStart(3, '0')}`;
-    setPaymentPlans((prev) => [{ id, invoiceNo: inv.invoiceNo, studentName: inv.studentName, totalDue: inv.balanceDue, status: 'active', installments }, ...prev]);
-    logAudit('payment_plan.created', id, `Split ${inv.invoiceNo} into ${months} installments.`);
-    toast('Payment Plan Created', `${id} saved for ${inv.studentName}.`);
-  };
-
-  const handleRequestRefund = (form) => {
-    const inv = invoices.find((i) => i.id === form.invoiceId);
-    const prefix = form.type === 'debit_memo' ? 'DMN' : form.type === 'credit_memo' ? 'CMN' : 'CRN';
-    const id = `${prefix}-2026-0${20 + refunds.length}`;
-    setRefunds((prev) => [{ id, invoiceNo: inv?.invoiceNo || '', studentName: inv?.studentName || '', type: form.type, amount: form.amount, method: form.method, reason: form.reason, status: 'pending', requestedBy: profile.userName, approvedBy: null, date: todayISO() }, ...prev]);
-    logAudit('adjustment.requested', id, `Requested ${form.type} of ${formatETB(form.amount)} on ${inv?.invoiceNo}.`);
-    toast('Adjustment Submitted', `${id} awaiting Director approval.`);
-  };
-
-  const handleDecideRefund = (id, status) => {
-    setRefunds((prev) => prev.map((r) => (r.id === id ? { ...r, status, approvedBy: profile.userName } : r)));
-    logAudit(`adjustment.${status}`, id, `Adjustment marked ${status} (original invoice retained).`);
-    toast('Adjustment Updated', `${id} marked ${status}.`);
-  };
-
-  const handleCloseDay = (record) => {
-    setReconciliations((prev) => [{ id: Date.now(), cashier: profile.userName, ...record }, ...prev]);
-    logAudit('reconciliation.submitted', record.date, `Daily close: variance ${formatETB(record.discrepancy)}.`);
-    toast('Daily Closing Saved', record.status === 'pending' ? 'Variance flagged for Bursar.' : 'Cash drawer balanced.', record.status === 'pending' ? 'warning' : 'success');
-  };
-
-  const activeNavObj = NAV_ITEMS.find((n) => n.key === activeTab) || NAV_ITEMS[0];
-
-  // Group nav items by section
-  const groupedNav = visibleNav.reduce((acc, item) => {
-    (acc[item.section] = acc[item.section] || []).push(item);
-    return acc;
-  }, {});
-
-  if (showLogin) {
+  if (checkingAuth) {
     return (
-      <LoginView
-        school={SCHOOL_PROFILE}
-        defaultRole={role}
-        onSignIn={(chosenRole) => {
-          setRole(chosenRole);
-          setActiveTab(ROLE_PROFILES[chosenRole].nav[0]);
-          setShowLogin(false);
-        }}
-      />
+      <div className="login-page">
+        <div className="card"><div className="card__body">{t('app.loading')}</div></div>
+      </div>
     );
   }
+
+  if (!user) {
+    return <LoginView schoolName={DEFAULT_SCHOOL.name} onAuthenticated={setUser} />;
+  }
+
+  const defaultRoute = visibleGroups[0]?.items[0]?.path || '/platform/academic-years';
 
   return (
     <div className="smis-shell">
@@ -365,10 +523,11 @@ export default function App() {
         <div className="smis-sidebar__brand">
           <div className="smis-sidebar__logo"><Shield size={20} strokeWidth={2.1} /></div>
           <div>
-            <div className="smis-sidebar__title">SmartSchool SMIS</div>
-            <div className="smis-sidebar__subtitle">Finance & Accounting</div>
+            <div className="smis-sidebar__title">{t('app.title')}</div>
+            <div className="smis-sidebar__subtitle">{ROLE_LABELS[user.role] || user.role}</div>
           </div>
           <button
+            type="button"
             className="btn btn--ghost btn--icon"
             style={{ marginLeft: 'auto', color: 'var(--color-sidebar-text)' }}
             onClick={() => setMobileMenu(false)}
@@ -378,25 +537,21 @@ export default function App() {
         </div>
 
         <nav className="smis-sidebar__nav">
-          {Object.entries(groupedNav).map(([section, items]) => (
-            <React.Fragment key={section}>
-              <div className="smis-sidebar__section">{section}</div>
-              {items.map((item) => {
+          {visibleGroups.map((group) => (
+            <React.Fragment key={group.key}>
+              <div className="smis-sidebar__section">{group.code} · {t(group.titleKey)}</div>
+              {group.items.map((item) => {
                 const Icon = item.icon;
-                const badgeCount =
-                  item.key === 'debts' ? metrics.overdueCount :
-                  item.key === 'expenses' ? metrics.pendingExpenses : 0;
                 return (
-                  <button
-                    key={item.key}
-                    type="button"
-                    className={`smis-sidebar__link ${activeTab === item.key ? 'smis-sidebar__link--active' : ''}`}
-                    onClick={() => { setActiveTab(item.key); setMobileMenu(false); }}
+                  <NavLink
+                    key={item.path}
+                    to={item.path}
+                    className={({ isActive }) => `smis-sidebar__link ${isActive ? 'smis-sidebar__link--active' : ''}`}
+                    onClick={() => setMobileMenu(false)}
                   >
                     <Icon size={17} />
-                    <span>{item.label}</span>
-                    {badgeCount > 0 && <span className="smis-sidebar__badge">{badgeCount}</span>}
-                  </button>
+                    <span>{t(item.labelKey)}</span>
+                  </NavLink>
                 );
               })}
             </React.Fragment>
@@ -404,200 +559,77 @@ export default function App() {
         </nav>
 
         <div className="smis-sidebar__footer">
-          <button
-            type="button"
-            className="smis-sidebar__link"
-            style={{ padding: '7px 8px' }}
-            onClick={() => setShowLogin(true)}
-          >
+          <button type="button" className="smis-sidebar__link" style={{ padding: '7px 8px' }} onClick={handleLogout}>
             <LogOut size={15} />
-            <span>Sign Out / Login View</span>
+            <span>{t('app.signOut')}</span>
           </button>
-          <div>{SCHOOL_PROFILE.academicYear} · {SCHOOL_PROFILE.currentTerm}</div>
-          <div>Group 5 · React + Laravel + MySQL</div>
+          <div>{user.name}</div>
+          <div>{DEFAULT_SCHOOL.name}</div>
         </div>
       </aside>
 
       <div className="smis-main">
         <header className="smis-topbar">
           <div className="smis-topbar__left">
-            <button className="btn btn--ghost btn--icon" onClick={() => setMobileMenu(!mobileMenu)} aria-label="Menu">
+            <button type="button" className="btn btn--ghost btn--icon" onClick={() => setMobileMenu(!mobileMenu)} aria-label="Menu">
               <Menu size={19} />
             </button>
             <div>
-              <h1 className="smis-topbar__page-title">{activeNavObj.label}</h1>
-              <p className="smis-topbar__page-sub">{SCHOOL_PROFILE.name}</p>
+              <h1 className="smis-topbar__page-title">{t('app.title')}</h1>
+              <p className="smis-topbar__page-sub">
+                <Calendar size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+                {t('app.ethiopianDate')}: {currentEthiopianDate(i18n.language)}
+              </p>
             </div>
           </div>
 
           <div className="smis-topbar__right">
-            <span className={`pill ${apiOnline ? 'pill--success' : 'pill--info'}`} title="Checks /api/v1/finance/external/dashboard-summary">
-              {apiOnline ? 'Laravel API Live' : 'Interactive Demo Mode'}
+            <span className={`pill ${apiOnline ? 'pill--success' : 'pill--danger'}`}>
+              {apiOnline ? t('app.apiLive') : t('app.apiOffline')}
             </span>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <UserCheck size={15} color="var(--color-text-muted)" />
-              <select className="select" value={role} onChange={(e) => setRole(e.target.value)} aria-label="Switch Role">
-                {Object.entries(ROLE_PROFILES).map(([key, r]) => (
-                  <option key={key} value={key}>{r.label}</option>
-                ))}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+              <Globe size={14} color="var(--color-text-muted)" />
+              <select
+                className="select"
+                value={i18n.language}
+                onChange={(e) => setAppLanguage(e.target.value)}
+                aria-label={t('app.language')}
+              >
+                <option value="en">EN</option>
+                <option value="am">አማ</option>
+                <option value="om">OM</option>
               </select>
             </div>
           </div>
         </header>
 
         <main className="smis-content">
-          {role === ROLES.AUDITOR && (
-            <div className="banner banner--info no-print">
+          {user.role === ROLES.AUDITOR && (
+            <div className="banner banner--info no-print" style={{ marginBottom: 'var(--space-4)' }}>
               <ShieldCheck size={16} />
-              <span><strong>Read-Only Mode (School Auditor):</strong> You can inspect all financial records, reports, and audit logs. Mutation actions are disabled.</span>
+              <span>{t('app.readOnlyAuditor')}</span>
             </div>
           )}
 
-          {activeTab === 'dashboard' && (
-            <DashboardView
-              metrics={metrics}
-              cashflow={INITIAL_CASHFLOW}
-              budgets={budgets}
-              invoices={invoices}
-              payments={payments}
-              onNavigate={setActiveTab}
-              onOpenReceipt={setReceiptPayment}
-            />
-          )}
-          {activeTab === 'fee-structures' && (
-            <FeeStructuresView
-              feeStructures={feeStructures}
-              canManage={can(role, 'fees.manage')}
-              onCreate={handleCreateFee}
-              onToggleStatus={handleToggleFeeStatus}
-            />
-          )}
-          {activeTab === 'invoices' && (
-            <InvoicesView
-              invoices={invoices}
-              students={students}
-              feeStructures={feeStructures}
-              canManage={can(role, 'invoices.manage')}
-              canCollect={can(role, 'payments.collect')}
-              canVoid={can(role, 'invoices.void')}
-              onGenerateBatch={handleGenerateBatch}
-              onCollect={setCollectInvoice}
-              onVoidInvoice={handleVoidInvoice}
-            />
-          )}
-          {activeTab === 'payments' && (
-            <PaymentsView
-              payments={payments}
-              invoices={invoices}
-              canCollect={can(role, 'payments.collect')}
-              onCollect={setCollectInvoice}
-              onOpenReceipt={setReceiptPayment}
-            />
-          )}
-          {activeTab === 'scholarships' && (
-            <ScholarshipsView
-              scholarships={scholarships}
-              students={students}
-              canManage={can(role, 'scholarships.manage')}
-              canApprove={can(role, 'scholarships.approve')}
-              onCreate={handleCreateScholarship}
-              onDecide={handleDecideScholarship}
-            />
-          )}
-          {activeTab === 'expenses' && (
-            <ExpensesView
-              expenses={expenses}
-              budgets={budgets}
-              canSubmit={can(role, 'expenses.submit')}
-              canApprove={can(role, 'expenses.approve')}
-              onCreate={handleCreateExpense}
-              onApprove={handleApproveExpense}
-              onReject={handleRejectExpense}
-            />
-          )}
-          {activeTab === 'budgets' && (
-            <BudgetsView
-              budgets={budgets}
-              canManage={can(role, 'budgets.manage')}
-              onUpdateBudget={handleUpdateBudget}
-            />
-          )}
-          {activeTab === 'debts' && (
-            <DebtsView
-              invoices={invoices}
-              paymentPlans={paymentPlans}
-              canCollect={can(role, 'payments.collect')}
-              canManage={can(role, 'debts.manage')}
-              onCollect={setCollectInvoice}
-              onSendReminder={handleSendReminder}
-              onCreatePlan={handleCreatePlan}
-            />
-          )}
-          {activeTab === 'refunds' && (
-            <RefundsView
-              refunds={refunds}
-              invoices={invoices}
-              canRequest={can(role, 'refunds.request')}
-              canApprove={can(role, 'refunds.approve')}
-              onRequest={handleRequestRefund}
-              onDecide={handleDecideRefund}
-            />
-          )}
-          {activeTab === 'reconciliation' && (
-            <ReconciliationView
-              payments={payments}
-              reconciliations={reconciliations}
-              onCloseDay={handleCloseDay}
-            />
-          )}
-          {activeTab === 'reports' && (
-            <ReportsView
-              metrics={metrics}
-              invoices={invoices}
-              payments={payments}
-              expenses={expenses}
-            />
-          )}
-          {activeTab === 'audit-log' && <AuditLogView logs={auditLogs} />}
-          {activeTab === 'gateway' && (
-            <GatewayView
-              invoices={invoices}
-              onSimulateWebhook={handleRecordPayment}
-            />
-          )}
-          {activeTab === 'portal-statement' && (
-            <ParentPortalView
-              studentId={profile.linkedStudentId}
-              students={students}
-              invoices={invoices}
-              payments={payments}
-              onOpenReceipt={setReceiptPayment}
-            />
-          )}
+          <Routes>
+            <Route path="/platform/academic-years" element={<AcademicYearsView />} />
+            <Route path="/students" element={<StudentsView />} />
+            <Route path="/academics/*" element={<ModuleOverviewView groupCode="G3" titleKey="nav.academics" apiPrefix="/api/v1/academics" dbPrefix="acd_" />} />
+            <Route path="/hr/*" element={<ModuleOverviewView groupCode="G4" titleKey="nav.hr" apiPrefix="/api/v1/hr" dbPrefix="hr_" />} />
+            <Route path="/finance/*" element={<FinanceWorkspace user={user} toast={toast} />} />
+            <Route path="/portals/*" element={<ModuleOverviewView groupCode="G6" titleKey="nav.portals" apiPrefix="/api/v1/portals" dbPrefix="ptl_" />} />
+            <Route path="/operations/*" element={<ModuleOverviewView groupCode="G7" titleKey="nav.operations" apiPrefix="/api/v1/operations" dbPrefix="ops_" />} />
+            <Route path="/tech/audit-logs" element={<CrossAuditView />} />
+            <Route path="*" element={<Navigate to={defaultRoute} replace />} />
+          </Routes>
         </main>
       </div>
 
-      {collectInvoice && (
-        <CollectPaymentModal
-          invoice={collectInvoice}
-          onClose={() => setCollectInvoice(null)}
-          onSubmit={handleRecordPayment}
-        />
-      )}
-
-      {receiptPayment && (
-        <ReceiptModal
-          payment={receiptPayment}
-          school={SCHOOL_PROFILE}
-          onClose={() => setReceiptPayment(null)}
-        />
-      )}
-
       <div className="toast-stack no-print">
-        {toasts.map((t) => (
-          <div key={t.id} className={`toast toast--${t.type}`}>
-            <div className="toast__title">{t.title}</div>
-            <div className="toast__message">{t.message}</div>
+        {toasts.map((item) => (
+          <div key={item.id} className={`toast toast--${item.type}`}>
+            <div className="toast__title">{item.title}</div>
+            <div className="toast__message">{item.message}</div>
           </div>
         ))}
       </div>

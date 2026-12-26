@@ -7,7 +7,7 @@
 - **React Folder:** `frontend/src/modules/tech`
 - **Git Branch:** `group-8/tech`
 
-## 1. Teacher Modules
+## 1. Reporting & Technical Operations Modules
 ### Core MVP (12)
 1. School-Wide Reporting
 2. Custom Report Builder
