@@ -1,0 +1,125 @@
+/* ============================================================================
+ * SmartSchool Ethiopia SMIS — Central Design Tokens (SSE-LARAVEL-v1.3)
+ * File: frontend/src/styles/tokens.css
+ * ----------------------------------------------------------------------------
+ * Import ONCE in frontend/src/main.jsx for all 8 groups.
+ * Do NOT hardcode hex colors inside components or module CSS — always call
+ * var(--color-*) from this file.
+ *
+ * 60 / 30 / 10 Rule:
+ *   60% Dominant:  Smoke White (#F5F5F5) & Pure White (#FFFFFF)
+ *   30% Secondary: Pale Mint (#DAF1DE) & soft emerald tints
+ *   10% Accent:    Forest Green (#235347) & Dark Emerald (#0B2B26)
+ * ============================================================================ */
+
+:root {
+  /* 1. Primary Brand Palette */
+  --color-dark-forest: #051f20;
+  --color-dark-emerald: #0b2b26;
+  --color-deep-green: #163832;
+  --color-forest-green: #235347;
+  --color-sage-green: #8eb69b;
+  --color-pale-mint: #daf1de;
+
+  /* Mapped Brand Roles */
+  --color-primary: var(--color-dark-emerald);
+  --color-primary-hover: var(--color-dark-forest);
+  --color-primary-soft: var(--color-pale-mint);
+  --color-accent: var(--color-forest-green);
+  --color-accent-hover: var(--color-deep-green);
+  --color-accent-soft: #e8f5ec;
+
+  /* Sidebar */
+  --color-sidebar-bg: var(--color-dark-forest);
+  --color-sidebar-surface: var(--color-dark-emerald);
+  --color-sidebar-hover: var(--color-deep-green);
+  --color-sidebar-active: var(--color-forest-green);
+  --color-sidebar-active-pill: #f5f5f5;
+  --color-sidebar-active-pill-text: var(--color-dark-emerald);
+  --color-sidebar-text: #f5f5f5;
+  --color-sidebar-muted: var(--color-sage-green);
+  --color-sidebar-border: rgba(218, 241, 222, 0.12);
+
+  /* 2. Neutral Colors */
+  --color-bg: #f5f5f5;
+  --color-surface: #ffffff;
+  --color-surface-alt: #f0f6f2;
+  --color-surface-mint: #e8f5ec;
+  --color-surface-hover: #f3f7f4;
+  --color-border: #e5e7e5;
+  --color-border-strong: #cdd4cf;
+
+  /* 3. Typography Colors */
+  --color-text: #163832;
+  --color-text-secondary: #526b5d;
+  --color-text-muted: #94a39a;
+  --color-text-inverse: #f5f5f5;
+  --color-link: #235347;
+  --color-link-hover: #163832;
+
+  /* 4. Semantic / Alert Colors */
+  --color-success: #216a3b;
+  --color-success-strong: #21834a;
+  --color-success-bg: #e8f5ec;
+  --color-success-border: #b9dfc6;
+
+  --color-warning: #8a570a;
+  --color-warning-strong: #b96c0b;
+  --color-warning-bg: #fff4de;
+  --color-warning-border: #f3d79e;
+
+  --color-danger: #a52f2f;
+  --color-danger-strong: #c93d3d;
+  --color-danger-bg: #fce9e9;
+  --color-danger-border: #f0bcbc;
+
+  --color-info: #1e4f91;
+  --color-info-strong: #2563eb;
+  --color-info-bg: #e8f0fc;
+  --color-info-border: #bcd2f5;
+
+  /* 5. Announcement Colors */
+  --color-notice-general-bg: var(--color-pale-mint);
+  --color-notice-general-text: var(--color-deep-green);
+  --color-notice-important-bg: var(--color-info-bg);
+  --color-notice-important-text: var(--color-info);
+  --color-feature: #5b3a87;
+  --color-feature-bg: #ede7f7;
+  --color-notice-promo-bg: var(--color-warning-bg);
+  --color-notice-promo-text: var(--color-warning);
+
+  --color-neutral-bg: #e5e7e5;
+  --color-neutral-text: #526b5d;
+  --color-neutral-border: #cdd4cf;
+
+  /* 6. Fonts */
+  --font-sans: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
+
+  /* 7. Layout & Spacing */
+  --sidebar-width: 260px;
+  --sidebar-collapsed-width: 74px;
+  --topbar-height: 68px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* 8. Radii & Shadows */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-full: 999px;
+
+  --shadow-xs: 0 1px 2px rgba(5, 31, 32, 0.05);
+  --shadow-sm: 0 3px 10px rgba(5, 31, 32, 0.07);
+  --shadow-md: 0 10px 26px rgba(5, 31, 32, 0.12);
+  --shadow-lg: 0 22px 48px rgba(5, 31, 32, 0.22);
+
+  /* 9. Transitions */
+  --transition-fast: 150ms ease;
+  --transition-base: 220ms ease;
+}

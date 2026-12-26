@@ -1,0 +1,25 @@
+# Dependencies & builds
+node_modules/
+vendor/
+dist/
+build/
+
+# Environment & secrets
+.env
+*.env.local
+backend/storage/*.key
+backend/database/*.sqlite
+
+# Logs & caches
+*.log
+backend/bootstrap/cache/*.php
+backend/storage/framework/cache/
+backend/storage/framework/sessions/
+backend/storage/framework/views/
+backend/storage/logs/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

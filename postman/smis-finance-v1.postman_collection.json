@@ -1,0 +1,46 @@
+{
+  "info": {
+    "name": "SmartSchool Ethiopia — Group 5 Finance API (v1)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Internal UI endpoints and External inter-group integration endpoints for Group 5 (Finance, Fees & Accounting)."
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://127.0.0.1:8000/api/v1/finance" },
+    { "key": "role", "value": "accountant" }
+  ],
+  "item": [
+    {
+      "name": "Internal UI APIs",
+      "item": [
+        { "name": "Dashboard KPIs", "request": { "method": "GET", "header": [{ "key": "X-Demo-Role", "value": "{{role}}" }], "url": "{{baseUrl}}/dashboard" } },
+        { "name": "List Fee Structures", "request": { "method": "GET", "header": [{ "key": "X-Demo-Role", "value": "{{role}}" }], "url": "{{baseUrl}}/fee-structures" } },
+        { "name": "List Invoices", "request": { "method": "GET", "header": [{ "key": "X-Demo-Role", "value": "{{role}}" }], "url": "{{baseUrl}}/invoices" } },
+        {
+          "name": "Record Payment",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "X-Demo-Role", "value": "cashier" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"invoice_id\": 1,\n  \"amount_paid\": 10000.00,\n  \"payment_method\": \"Telebirr\",\n  \"reference_no\": \"TLB-POSTMAN-001\"\n}" },
+            "url": "{{baseUrl}}/payments"
+          }
+        },
+        { "name": "List Budgets", "request": { "method": "GET", "header": [{ "key": "X-Demo-Role", "value": "{{role}}" }], "url": "{{baseUrl}}/budgets" } },
+        { "name": "List Audit Logs", "request": { "method": "GET", "header": [{ "key": "X-Demo-Role", "value": "school_auditor" }], "url": "{{baseUrl}}/audit-logs" } }
+      ]
+    },
+    {
+      "name": "External APIs (For Other Groups)",
+      "item": [
+        { "name": "G1 — Dashboard Summary", "request": { "method": "GET", "url": "{{baseUrl}}/external/dashboard-summary" } },
+        { "name": "G2/G3 — Student Clearance Check", "request": { "method": "GET", "url": "{{baseUrl}}/external/students/1/clearance" } },
+        { "name": "G6 — Student Statement", "request": { "method": "GET", "header": [{ "key": "X-Demo-Role", "value": "student_parent" }], "url": "{{baseUrl}}/external/students/1/statement" } },
+        { "name": "G4 — Payroll Posting Status", "request": { "method": "GET", "url": "{{baseUrl}}/external/payroll-expenses/PRL-2026-11" } },
+        { "name": "G7 — Item / PO Status", "request": { "method": "GET", "url": "{{baseUrl}}/external/items/PO-2026-041/status" } },
+        { "name": "G8 — Reports Summary", "request": { "method": "GET", "url": "{{baseUrl}}/external/reports/summary" } }
+      ]
+    }
+  ]
+}
