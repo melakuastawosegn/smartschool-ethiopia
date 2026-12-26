@@ -246,4 +246,63 @@ class FinanceApiTest extends TestCase
             ])
             ->assertForbidden();
     }
+
+    public function test_all_seven_external_finance_routes_respond_and_local_audit_is_preserved(): void
+    {
+        // Create one payment so receipt lookup also returns 200
+        $payRes = $this->withHeader('X-Demo-Role', 'cashier')
+            ->postJson('/api/v1/finance/payments', [
+                'invoice_id'     => 1,
+                'amount_paid'    => 2000,
+                'payment_method' => 'Cash',
+                'reference_no'   => 'EXT-TEST-001',
+            ])
+            ->assertCreated();
+
+        $receiptNo = $payRes->json('data.receipt.receipt_no');
+        $this->assertNotEmpty($receiptNo);
+
+        // 1. G1 dashboard summary
+        $this->getJson('/api/v1/finance/external/dashboard-summary')
+            ->assertOk()
+            ->assertJsonPath('data.currency', 'ETB');
+
+        // 2. G2/G3 student clearance
+        $this->getJson('/api/v1/finance/external/students/1/clearance')
+            ->assertOk()
+            ->assertJsonPath('data.total_outstanding_balance', '23800.00');
+
+        // 3. G6 student statement (authorized linked parent)
+        $this->withHeader('X-Demo-Role', 'parent')
+            ->getJson('/api/v1/finance/external/students/1/statement')
+            ->assertOk()
+            ->assertJsonPath('data.currency', 'ETB');
+
+        // 4. G6 receipt verification
+        $this->getJson("/api/v1/finance/external/receipts/{$receiptNo}")
+            ->assertOk()
+            ->assertJsonPath('data.receipt_no', $receiptNo);
+
+        // 5. G4 payroll expense confirmation
+        $this->getJson('/api/v1/finance/external/payroll-expenses/PAY-NONE')
+            ->assertOk()
+            ->assertJsonPath('data.posted', false);
+
+        // 6. G7 PO/fine item status
+        $this->getJson('/api/v1/finance/external/items/PO-NONE/status')
+            ->assertOk()
+            ->assertJsonPath('data.status', 'not_received');
+
+        // 7. G8 aggregate reports summary
+        $this->getJson('/api/v1/finance/external/reports/summary')
+            ->assertOk()
+            ->assertJsonPath('data.currency', 'ETB');
+
+        // Verify local fin_audit_logs and G8 tch_audit_logs both recorded payment without mutation
+        $finLog = DB::table('fin_audit_logs')->where('action', 'payment.recorded')->first();
+        $tchLog = DB::table('tch_audit_logs')->where('group_code', 'G5')->where('action', 'payment.recorded')->first();
+        $this->assertNotNull($finLog);
+        $this->assertNotNull($tchLog);
+        $this->assertSame($finLog->entity_id, $tchLog->entity_id);
+    }
 }

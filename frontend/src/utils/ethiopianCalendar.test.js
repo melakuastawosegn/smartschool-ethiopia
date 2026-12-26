@@ -54,3 +54,37 @@ test('localized Ethiopian month names and date formatting work for en, am, om', 
   assert.equal(formatEthiopianDate('2026-09-11', 'am'), 'መስከረም 1, 2019 ዓ.ም.');
   assert.equal(formatEthiopianDate('2026-09-11', 'om'), 'Fulbaana 1, 2019 Bara Eth.');
 });
+
+test('Gregorian -> Ethiopian -> Gregorian round-trips every day from 2022-01-01 to 2027-12-31', () => {
+  // Covers Ethiopian leap years 2015 E.C. (ends 2023-09-11) & 2019 E.C. (ends 2027-09-11),
+  // Gregorian leap day 2024-02-29, and every month/year boundary.
+  const start = Date.UTC(2022, 0, 1);
+  const end = Date.UTC(2027, 11, 31);
+  let checked = 0;
+
+  for (let ms = start; ms <= end; ms += 86400000) {
+    const dt = new Date(ms);
+    const gy = dt.getUTCFullYear();
+    const gm = dt.getUTCMonth() + 1;
+    const gd = dt.getUTCDate();
+
+    const eth = gregorianToEthiopian(gy, gm, gd);
+    const roundTrip = ethiopianToGregorian(eth.year, eth.month, eth.day);
+    assert.deepEqual(
+      roundTrip,
+      { year: gy, month: gm, day: gd },
+      `Round-trip failed for ${gy}-${gm}-${gd} via ${eth.year}-${eth.month}-${eth.day}`
+    );
+    checked += 1;
+  }
+
+  assert.equal(checked, 2191);
+});
+
+test('explicit boundary checks for 2015 E.C. and 2016 E.C. transition', () => {
+  assert.deepEqual(gregorianToEthiopian(2022, 9, 11), { year: 2015, month: 1, day: 1 });
+  assert.deepEqual(gregorianToEthiopian(2023, 9, 11), { year: 2015, month: 13, day: 6 });
+  assert.deepEqual(gregorianToEthiopian(2023, 9, 12), { year: 2016, month: 1, day: 1 });
+  assert.deepEqual(gregorianToEthiopian(2024, 9, 10), { year: 2016, month: 13, day: 5 });
+  assert.deepEqual(gregorianToEthiopian(2024, 9, 11), { year: 2017, month: 1, day: 1 });
+});
