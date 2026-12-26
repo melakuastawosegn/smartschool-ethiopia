@@ -1,8 +1,11 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Download, Printer } from 'lucide-react';
 import { formatETB, downloadCSV, daysOverdueFrom, agingBucket } from '../../utils/format';
+import { formatDualDate } from '../../utils/ethiopianCalendar';
 
 export default function ReportsView({ metrics, invoices, payments, expenses }) {
+  const { i18n } = useTranslation();
   const [tab, setTab] = useState('income');
 
   const exportCurrent = () => {
@@ -81,7 +84,7 @@ export default function ReportsView({ metrics, invoices, payments, expenses }) {
               {payments.map((p) => (
                 <tr key={p.id}>
                   <td className="mono">{p.receiptNo}</td>
-                  <td>{p.paymentDate}</td>
+                  <td>{formatDualDate(p.paymentDate, i18n.language)}</td>
                   <td>{p.studentName}</td>
                   <td>{p.paymentMethod}</td>
                   <td className="table__num">{formatETB(p.amountPaid)}</td>

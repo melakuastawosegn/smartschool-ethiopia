@@ -1,9 +1,12 @@
 import React, { useState, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Printer, CreditCard } from 'lucide-react';
 import StatusPill from '../../components/StatusPill';
 import { formatETB } from '../../utils/format';
+import { formatDualDate } from '../../utils/ethiopianCalendar';
 
 export default function PaymentsView({ payments, invoices, canCollect, onCollect, onOpenReceipt }) {
+  const { i18n } = useTranslation();
   const [method, setMethod] = useState('all');
 
   const filtered = useMemo(() => {
@@ -60,7 +63,7 @@ export default function PaymentsView({ payments, invoices, canCollect, onCollect
                 <td>{p.studentName} <div className="text-muted">{p.grade}</div></td>
                 <td><StatusPill status="paid" label={p.paymentMethod} /></td>
                 <td className="mono">{p.referenceNo}</td>
-                <td>{p.paymentDate}</td>
+                <td>{formatDualDate(p.paymentDate, i18n.language)}</td>
                 <td>{p.recordedBy}</td>
                 <td className="table__num"><strong>{formatETB(p.amountPaid)}</strong></td>
                 <td className="table__actions">

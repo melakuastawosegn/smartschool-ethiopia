@@ -51,7 +51,7 @@ export default function ScholarshipsView({ scholarships, students, canManage, ca
           <tbody>
             {scholarships.map((s) => (
               <tr key={s.id}>
-                <td className="mono">{s.id}</td>
+                <td className="mono">{s.code || s.id}</td>
                 <td><strong>{s.studentName}</strong><div className="text-muted">{s.grade}</div></td>
                 <td>{s.type}</td>
                 <td className="mono">

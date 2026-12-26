@@ -1,8 +1,10 @@
 import React, { useState, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Search, Plus, Eye, CreditCard, Ban } from 'lucide-react';
 import StatusPill from '../../components/StatusPill';
 import Modal from '../../components/Modal';
 import { formatETB } from '../../utils/format';
+import { formatDualDate } from '../../utils/ethiopianCalendar';
 
 export default function InvoicesView({
   invoices,
@@ -15,6 +17,7 @@ export default function InvoicesView({
   onCollect,
   onVoidInvoice,
 }) {
+  const { i18n } = useTranslation();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [selected, setSelected] = useState(null);
@@ -91,7 +94,7 @@ export default function InvoicesView({
                 <td className="mono"><strong>{inv.invoiceNo}</strong></td>
                 <td>{inv.studentName} <div className="text-muted">{inv.grade}</div></td>
                 <td>{inv.term}</td>
-                <td>{inv.dueDate}</td>
+                <td>{formatDualDate(inv.dueDate, i18n.language)}</td>
                 <td className="table__num">{formatETB(inv.totalAmount)}</td>
                 <td className="table__num"><strong>{formatETB(inv.balanceDue)}</strong></td>
                 <td><StatusPill status={inv.status} /></td>

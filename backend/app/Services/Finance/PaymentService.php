@@ -2,6 +2,7 @@
 
 namespace App\Services\Finance;
 
+use App\Events\Finance\PaymentReceived;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -105,6 +106,18 @@ class PaymentService
 
             $savedPayment = DB::table('fin_payments')->where('id', $paymentId)->first();
             $savedPayment->amount_paid = $this->decimalString($savedPayment->amount_paid);
+
+            // Dispatch domain event strictly after DB commit
+            DB::afterCommit(function () use ($invoice, $receiptNo, $amountPaid, $data) {
+                event(new PaymentReceived(
+                    schoolId: (int) $invoice->school_id,
+                    receiptNo: $receiptNo,
+                    invoiceNo: $invoice->invoice_no,
+                    studentId: (int) $invoice->student_id,
+                    amountPaid: $amountPaid,
+                    paymentMethod: $data['payment_method']
+                ));
+            });
 
             return [
                 'payment' => $savedPayment,

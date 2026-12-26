@@ -2,9 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Events\Finance\InvoiceIssued;
+use App\Events\Finance\PaymentReceived;
+use App\Events\Hr\PayrollPosted;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Tests\TestCase;
 
 class FinanceApiTest extends TestCase
@@ -96,5 +100,150 @@ class FinanceApiTest extends TestCase
         ], $body)->assertOk();
 
         $this->assertEquals('20000.00', number_format((float) DB::table('fin_invoices')->where('id', 1)->value('balance_due'), 2, '.', ''));
+    }
+
+    public function test_domain_events_are_dispatched_on_invoice_issue_and_payment(): void
+    {
+        Event::fake([InvoiceIssued::class, PaymentReceived::class]);
+
+        $this->withHeader('X-Demo-Role', 'accountant')
+            ->postJson('/api/v1/finance/invoices/batch-generate', [
+                'fee_structure_id' => 1,
+                'term'             => 'Term 2',
+                'due_date'         => '2027-03-01',
+            ])
+            ->assertCreated();
+
+        Event::assertDispatched(InvoiceIssued::class);
+
+        $this->withHeader('X-Demo-Role', 'cashier')
+            ->postJson('/api/v1/finance/payments', [
+                'invoice_id'     => 1,
+                'amount_paid'    => 1000,
+                'payment_method' => 'Cash',
+                'reference_no'   => 'EVT-PAY-001',
+            ])
+            ->assertCreated();
+
+        Event::assertDispatched(PaymentReceived::class, fn ($e) => $e->amountPaid === '1000.00' && $e->invoiceNo === 'INV-2026-00411');
+    }
+
+    public function test_payroll_posted_listener_creates_idempotent_expense(): void
+    {
+        $schoolId = (int) DB::table('plt_schools')->value('id');
+        $deptId = (int) DB::table('plt_departments')->where('code', 'DEPT-ADM')->value('id');
+
+        $event = new PayrollPosted(
+            schoolId: $schoolId,
+            runNo: 'PAY-2026-12',
+            periodStart: '2026-12-01',
+            periodEnd: '2026-12-31',
+            totalNet: '145000.50',
+            departmentTotals: [['department_id' => $deptId, 'amount' => '145000.50']]
+        );
+
+        event($event);
+        // Replay same run_no — MUST NOT duplicate fin_expenses row
+        event($event);
+
+        $this->assertSame(
+            1,
+            DB::table('fin_expenses')->where('source', 'payroll')->where('source_ref_id', 'PAY-2026-12')->count()
+        );
+        $this->assertEquals(
+            '145000.50',
+            number_format((float) DB::table('fin_expenses')->where('source_ref_id', 'PAY-2026-12')->value('amount'), 2, '.', '')
+        );
+    }
+
+    public function test_complete_g5_lifecycle_endpoints_and_report_permissions(): void
+    {
+        // Cashier lacks finance:report -> 403
+        $this->withHeader('X-Demo-Role', 'cashier')
+            ->getJson('/api/v1/finance/reports/summary')
+            ->assertForbidden();
+
+        // Accountant / Auditor hold finance:report -> 200
+        $this->withHeader('X-Demo-Role', 'school_auditor')
+            ->getJson('/api/v1/finance/reports/summary')
+            ->assertOk()
+            ->assertJsonPath('data.currency', 'ETB');
+
+        // Daily closing detects exact discrepancy
+        $this->withHeader('X-Demo-Role', 'cashier')
+            ->postJson('/api/v1/finance/reconciliations/close-day', [
+                'reconcile_date'     => '2026-12-26',
+                'counted_cash_total' => 0,
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.status', 'reconciled');
+
+        // Payment plan splits exact DECIMAL(12,2) installments
+        $this->withHeader('X-Demo-Role', 'accountant')
+            ->postJson('/api/v1/finance/payment-plans', [
+                'invoice_id' => 1,
+                'months'     => 3,
+            ])
+            ->assertCreated()
+            ->assertJsonCount(3, 'data.installments');
+
+        // Scholarship request & Director approval
+        $schId = $this->withHeader('X-Demo-Role', 'accountant')
+            ->postJson('/api/v1/finance/scholarships', [
+                'student_id'    => 1,
+                'type'          => 'Merit Scholarship',
+                'discount_type' => 'percent',
+                'value'         => 10,
+                'reason'        => 'Top 5% academic standing',
+            ])
+            ->assertCreated()
+            ->json('data.id');
+
+        $this->withHeader('X-Demo-Role', 'finance_director')
+            ->postJson("/api/v1/finance/scholarships/{$schId}/decide", ['status' => 'approved'])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'approved');
+
+        // Adjustment request & approval updates balance without deleting invoice
+        $adjId = $this->withHeader('X-Demo-Role', 'accountant')
+            ->postJson('/api/v1/finance/adjustments', [
+                'invoice_id' => 1,
+                'type'       => 'credit_memo',
+                'amount'     => 800,
+                'reason'     => 'Lab fee adjustment',
+            ])
+            ->assertCreated()
+            ->json('data.id');
+
+        $this->withHeader('X-Demo-Role', 'finance_director')
+            ->postJson("/api/v1/finance/adjustments/{$adjId}/decide", ['status' => 'approved'])
+            ->assertOk();
+
+        $this->assertEquals('25000.00', number_format((float) DB::table('fin_invoices')->where('id', 1)->value('balance_due'), 2, '.', ''));
+
+        // Non-destructive void on unpaid invoice
+        $this->withHeader('X-Demo-Role', 'accountant')
+            ->postJson('/api/v1/finance/invoices/1/void', ['reason' => 'Duplicate draft'])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'voided');
+
+        // Budget revision & expense rejection
+        $this->withHeader('X-Demo-Role', 'finance_director')
+            ->putJson('/api/v1/finance/budgets/3', ['planned_amount' => 400000])
+            ->assertOk()
+            ->assertJsonPath('data.planned_amount', '400000.00');
+
+        $this->withHeader('X-Demo-Role', 'finance_director')
+            ->postJson('/api/v1/finance/expenses/2/reject')
+            ->assertOk()
+            ->assertJsonPath('data.status', 'rejected');
+
+        // School Auditor strictly read-only on new write endpoints too
+        $this->withHeader('X-Demo-Role', 'school_auditor')
+            ->postJson('/api/v1/finance/reconciliations/close-day', [
+                'reconcile_date'     => '2026-12-26',
+                'counted_cash_total' => 0,
+            ])
+            ->assertForbidden();
     }
 }

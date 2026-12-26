@@ -54,7 +54,7 @@ export default function RefundsView({ refunds, invoices, canRequest, canApprove,
           <tbody>
             {refunds.map((r) => (
               <tr key={r.id}>
-                <td className="mono"><strong>{r.id}</strong></td>
+                <td className="mono"><strong>{r.memoNo || r.id}</strong></td>
                 <td className="mono">{r.invoiceNo}</td>
                 <td>{r.studentName}</td>
                 <td>{r.type === 'credit_memo' ? 'Credit Memo' : r.type === 'debit_memo' ? 'Debit Memo' : 'Refund'}</td>

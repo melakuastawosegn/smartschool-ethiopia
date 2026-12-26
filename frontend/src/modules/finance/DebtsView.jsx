@@ -1,10 +1,13 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Send, CreditCard, CalendarPlus } from 'lucide-react';
 import StatusPill from '../../components/StatusPill';
 import Modal from '../../components/Modal';
 import { formatETB, daysOverdueFrom, agingBucket } from '../../utils/format';
+import { formatDualDate } from '../../utils/ethiopianCalendar';
 
 export default function DebtsView({ invoices, paymentPlans, canCollect, canManage, onCollect, onSendReminder, onCreatePlan }) {
+  const { i18n } = useTranslation();
   const [planInvoice, setPlanInvoice] = useState(null);
   const [months, setMonths] = useState(2);
 
@@ -63,7 +66,7 @@ export default function DebtsView({ invoices, paymentPlans, canCollect, canManag
                   <tr key={inv.id}>
                     <td className="mono"><strong>{inv.invoiceNo}</strong></td>
                     <td>{inv.studentName}<div className="text-muted">{inv.grade}</div></td>
-                    <td>{inv.dueDate}</td>
+                    <td>{formatDualDate(inv.dueDate, i18n.language)}</td>
                     <td>
                       <StatusPill status={days > 60 ? 'overdue' : days > 0 ? 'warning' : 'issued'} label={days > 0 ? `${days}d (${bucket})` : 'Current'} />
                     </td>

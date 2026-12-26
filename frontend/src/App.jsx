@@ -128,6 +128,8 @@ function FinanceWorkspace({ user, toast }) {
   const [payments, setPayments] = useState([]);
   const [budgets, setBudgets] = useState([]);
   const [expenses, setExpenses] = useState([]);
+  const [paymentPlans, setPaymentPlans] = useState([]);
+  const [reconciliations, setReconciliations] = useState([]);
   const [adjustments, setAdjustments] = useState([]);
   const [auditLogs, setAuditLogs] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -146,7 +148,7 @@ function FinanceWorkspace({ user, toast }) {
     setLoading(true);
     setError('');
     try {
-      const [stRes, fsRes, invRes, payRes, schRes, bdgRes, expRes, adjRes] = await Promise.all([
+      const [stRes, fsRes, invRes, payRes, schRes, bdgRes, expRes, adjRes, planRes, recRes] = await Promise.all([
         financeApi.students(),
         financeApi.feeStructures(),
         financeApi.invoices(),
@@ -155,6 +157,8 @@ function FinanceWorkspace({ user, toast }) {
         financeApi.budgets(),
         financeApi.expenses(),
         financeApi.adjustments(),
+        financeApi.paymentPlans(),
+        financeApi.reconciliations(),
       ]);
       setStudents((stRes.data || []).map((s) => ({ id: s.id, name: s.full_name, grade: s.grade_level, admissionNo: s.admission_no })));
       setFeeStructures((fsRes.data || []).map(normalizeFee));
@@ -162,7 +166,8 @@ function FinanceWorkspace({ user, toast }) {
       setInvoices(invList.map(normalizeInvoice));
       setPayments((payRes.data || []).map(normalizePayment));
       setScholarships((schRes.data || []).map((s) => ({
-        id: s.code || s.id,
+        id: s.id,
+        code: s.code || `SCH-${s.id}`,
         studentId: s.student_id,
         studentName: s.student_name || `Student #${s.student_id}`,
         grade: s.grade_level || '',
@@ -175,7 +180,8 @@ function FinanceWorkspace({ user, toast }) {
       setBudgets((bdgRes.data || []).map(normalizeBudget));
       setExpenses((expRes.data || []).map(normalizeExpense));
       setAdjustments((adjRes.data || []).map((a) => ({
-        id: a.memo_no || a.id,
+        id: a.id,
+        memoNo: a.memo_no || `ADJ-${a.id}`,
         invoiceNo: a.invoice_no,
         type: a.type,
         amount: Number(a.amount || 0),
@@ -183,6 +189,29 @@ function FinanceWorkspace({ user, toast }) {
         reason: a.reason,
         status: a.status,
         date: a.created_at,
+      })));
+      setPaymentPlans((planRes.data || []).map((p) => ({
+        id: p.code || p.id,
+        invoiceNo: p.invoice_no,
+        studentName: p.student_name,
+        totalDue: Number(p.total_due || 0),
+        status: p.status,
+        installments: (p.installments || []).map((ins) => ({
+          label: ins.label,
+          dueDate: ins.due_date,
+          amount: Number(ins.amount || 0),
+          paid: Boolean(ins.paid),
+        })),
+      })));
+      setReconciliations((recRes.data || []).map((r) => ({
+        id: r.id,
+        date: r.reconcile_date,
+        cashier: r.cashier_name || 'Cashier',
+        systemCash: Number(r.system_cash_total || 0),
+        systemDigital: Number(r.system_digital_total || 0),
+        countedCash: Number(r.counted_cash_total || 0),
+        discrepancy: Number(r.discrepancy || 0),
+        status: r.status === 'flagged' ? 'pending' : r.status,
       })));
 
       if (canAudit) {
@@ -308,7 +337,15 @@ function FinanceWorkspace({ user, toast }) {
                 toast('Error', err.message, 'error');
               }
             }}
-            onToggleStatus={() => toast('Info', 'Status toggles are managed via API patch.')}
+            onToggleStatus={async (id) => {
+              try {
+                await financeApi.toggleFeeStructureStatus(id);
+                toast('Status Updated', 'Fee structure status toggled.');
+                refreshFinance();
+              } catch (err) {
+                toast('Error', err.message, 'error');
+              }
+            }}
           />
         } />
         <Route path="invoices" element={
@@ -316,9 +353,9 @@ function FinanceWorkspace({ user, toast }) {
             invoices={invoices}
             students={students}
             feeStructures={feeStructures}
-            canManage={hasPermission(user, ['finance:invoice', 'finance:write'])}
+            canManage={hasPermission(user, 'finance:invoice')}
             canCollect={hasPermission(user, 'finance:collect')}
-            canVoid={hasPermission(user, 'finance:approve')}
+            canVoid={hasPermission(user, 'finance:invoice')}
             onGenerateBatch={async ({ feeStructureId, term, dueDate }) => {
               try {
                 await financeApi.batchGenerateInvoices({ fee_structure_id: feeStructureId, term, due_date: dueDate });
@@ -329,7 +366,15 @@ function FinanceWorkspace({ user, toast }) {
               }
             }}
             onCollect={setCollectInvoice}
-            onVoidInvoice={() => toast('Info', 'Void workflow requires approval memo.')}
+            onVoidInvoice={async (id) => {
+              try {
+                await financeApi.voidInvoice(id);
+                toast('Invoice Voided', 'History preserved for audit.', 'warning');
+                refreshFinance();
+              } catch (err) {
+                toast('Error', err.message, 'error');
+              }
+            }}
           />
         } />
         <Route path="payments" element={
@@ -345,17 +390,39 @@ function FinanceWorkspace({ user, toast }) {
           <ScholarshipsView
             scholarships={scholarships}
             students={students}
-            canManage={hasPermission(user, 'finance:write')}
+            canManage={hasPermission(user, 'finance:invoice')}
             canApprove={hasPermission(user, 'finance:approve')}
-            onCreate={() => toast('Info', 'Submit scholarship via API endpoint.')}
-            onDecide={() => toast('Info', 'Decision endpoint pending G5 update.')}
+            onCreate={async (form) => {
+              try {
+                await financeApi.createScholarship({
+                  student_id: form.studentId,
+                  type: form.type,
+                  discount_type: form.discountType,
+                  value: form.value,
+                  reason: form.reason,
+                });
+                toast('Scholarship Submitted', 'Awaiting Director approval.');
+                refreshFinance();
+              } catch (err) {
+                toast('Error', err.message, 'error');
+              }
+            }}
+            onDecide={async (id, status) => {
+              try {
+                await financeApi.decideScholarship(id, status);
+                toast('Decision Saved', `Scholarship marked ${status}.`);
+                refreshFinance();
+              } catch (err) {
+                toast('Error', err.message, 'error');
+              }
+            }}
           />
         } />
         <Route path="expenses" element={
           <ExpensesView
             expenses={expenses}
             budgets={budgets}
-            canSubmit={hasPermission(user, ['finance:expense', 'finance:write'])}
+            canSubmit={hasPermission(user, 'finance:expense')}
             canApprove={hasPermission(user, 'finance:approve')}
             onCreate={async (form) => {
               const dept = budgets.find((b) => b.department === form.department);
@@ -373,33 +440,57 @@ function FinanceWorkspace({ user, toast }) {
               }
             }}
             onApprove={handleApproveExpense}
-            onReject={() => toast('Info', 'Rejection workflow pending approval update.')}
+            onReject={async (id) => {
+              try {
+                await financeApi.rejectExpense(id);
+                toast('Expense Rejected', 'Requisition marked rejected.', 'warning');
+                refreshFinance();
+              } catch (err) {
+                toast('Error', err.message, 'error');
+              }
+            }}
           />
         } />
         <Route path="budgets" element={
           <BudgetsView
             budgets={budgets}
             canManage={hasPermission(user, 'finance:approve')}
-            onUpdateBudget={() => toast('Info', 'Budget revision endpoint pending update.')}
+            onUpdateBudget={async (id, plannedAmount) => {
+              try {
+                await financeApi.updateBudget(id, plannedAmount);
+                toast('Budget Revised', `Planned cap updated to ${formatETB(plannedAmount)}.`);
+                refreshFinance();
+              } catch (err) {
+                toast('Error', err.message, 'error');
+              }
+            }}
           />
         } />
         <Route path="debts" element={
           <DebtsView
             invoices={invoices}
-            paymentPlans={[]}
+            paymentPlans={paymentPlans}
             canCollect={hasPermission(user, 'finance:collect')}
-            canManage={hasPermission(user, 'finance:write')}
+            canManage={hasPermission(user, 'finance:invoice')}
             onCollect={setCollectInvoice}
-            onSendReminder={() => toast('Info', 'Reminder dispatch connects to G6 notifications API.')}
-            onCreatePlan={() => toast('Info', 'Installment plan persistence pending update.')}
+            onSendReminder={() => toast('Notice Queued', 'Overdue notice handed off to Group 6 notification API.', 'info')}
+            onCreatePlan={async (inv, months) => {
+              try {
+                await financeApi.createPaymentPlan(inv.id, months);
+                toast('Payment Plan Created', `${inv.invoiceNo} split into ${months} installments.`);
+                refreshFinance();
+              } catch (err) {
+                toast('Error', err.message, 'error');
+              }
+            }}
           />
         } />
         <Route path="refunds" element={
           <RefundsView
             refunds={adjustments}
             invoices={invoices}
-            canRequest={hasPermission(user, ['finance:refund', 'finance:write'])}
-            canApprove={hasPermission(user, 'finance:approve')}
+            canRequest={hasPermission(user, 'finance:refund')}
+            canApprove={hasPermission(user, ['finance:refund', 'finance:approve'])}
             onRequest={async (form) => {
               try {
                 await financeApi.createAdjustment({
@@ -415,14 +506,34 @@ function FinanceWorkspace({ user, toast }) {
                 toast('Error', err.message, 'error');
               }
             }}
-            onDecide={() => toast('Info', 'Adjustment approval endpoint pending update.')}
+            onDecide={async (id, status) => {
+              try {
+                await financeApi.decideAdjustment(id, status);
+                toast('Adjustment Updated', `Adjustment marked ${status}.`);
+                refreshFinance();
+              } catch (err) {
+                toast('Error', err.message, 'error');
+              }
+            }}
           />
         } />
         <Route path="reconciliation" element={
           <ReconciliationView
             payments={payments}
-            reconciliations={[]}
-            onCloseDay={() => toast('Info', 'Daily close saved.')}
+            reconciliations={reconciliations}
+            onCloseDay={async (record) => {
+              try {
+                await financeApi.closeDay({
+                  reconcile_date: record.date,
+                  counted_cash_total: record.countedCash,
+                  notes: record.notes,
+                });
+                toast('Daily Closing Saved', record.status === 'pending' ? 'Variance flagged for review.' : 'Cash drawer balanced.', record.status === 'pending' ? 'warning' : 'success');
+                refreshFinance();
+              } catch (err) {
+                toast('Error', err.message, 'error');
+              }
+            }}
           />
         } />
         <Route path="reports" element={

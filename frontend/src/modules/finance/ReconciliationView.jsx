@@ -1,9 +1,12 @@
 import React, { useState, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { CheckCircle2, AlertTriangle } from 'lucide-react';
 import StatusPill from '../../components/StatusPill';
 import { formatETB, todayISO } from '../../utils/format';
+import { formatDualDate } from '../../utils/ethiopianCalendar';
 
 export default function ReconciliationView({ payments, reconciliations, onCloseDay }) {
+  const { i18n } = useTranslation();
   const [date, setDate] = useState(todayISO());
   const [countedCash, setCountedCash] = useState('');
   const [notes, setNotes] = useState('');
@@ -116,7 +119,7 @@ export default function ReconciliationView({ payments, reconciliations, onCloseD
             <tbody>
               {reconciliations.map((r) => (
                 <tr key={r.id}>
-                  <td>{r.date}</td>
+                  <td>{formatDualDate(r.date, i18n.language)}</td>
                   <td>{r.cashier}</td>
                   <td className="table__num">{formatETB(r.systemCash)}</td>
                   <td className="table__num">{formatETB(r.countedCash)}</td>

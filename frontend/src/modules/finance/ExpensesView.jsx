@@ -1,10 +1,13 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Plus, Check, X, AlertTriangle } from 'lucide-react';
 import StatusPill from '../../components/StatusPill';
 import Modal from '../../components/Modal';
 import { formatETB } from '../../utils/format';
+import { formatDualDate } from '../../utils/ethiopianCalendar';
 
 export default function ExpensesView({ expenses, budgets, canSubmit, canApprove, onCreate, onApprove, onReject }) {
+  const { i18n } = useTranslation();
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({
     department: budgets[0]?.department || 'Academics',
@@ -56,7 +59,7 @@ export default function ExpensesView({ expenses, budgets, canSubmit, canApprove,
             {expenses.map((exp) => (
               <tr key={exp.id}>
                 <td className="mono"><strong>{exp.voucherNo}</strong><div className="text-muted">{exp.id}</div></td>
-                <td>{exp.date}</td>
+                <td>{formatDualDate(exp.date, i18n.language)}</td>
                 <td>{exp.department}<div className="text-muted">{exp.category}</div></td>
                 <td><strong>{exp.vendor}</strong><div className="text-muted">{exp.description}</div></td>
                 <td className="table__num"><strong>{formatETB(exp.amount)}</strong></td>
