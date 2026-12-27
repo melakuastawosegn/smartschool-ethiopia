@@ -53,4 +53,4 @@ npm.cmd run dev
 ## Collaboration Rules
 - Edit **only your group's folder** under `backend/`, `frontend/src/modules/`, and `docs/groups/`.
 - Never `UPDATE` or `DELETE` another group's database table directly — prefer REST APIs under `/api/v1/{group}` (or read-only DB access as a temporary fallback).
-- Use Git branches: `main` · `develop` · `group-N/<name>`.
+- Use Git branches: `main` · `fix/audit-remediation` · `group-N/<name>`. See [`docs/07-git-branch-guide.md`](./docs/07-git-branch-guide.md) for step-by-step instructions.
